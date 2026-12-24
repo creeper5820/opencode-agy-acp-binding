@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildCalibratedAiSdkUsage, ContextTracker } from "../../src/core/telemetry/context-tracker.js";
 import { ProtocolTracer, type TracePushEvent } from "../../src/core/tracer/protocol-tracer.js";
-import type { AutoCompactEvent } from "../../src/shared/types.js";
+import { StatusHub } from "../../src/provider/status-hub.js";
+import type {
+  AutoCompactEvent,
+  BindingStatusSnapshot,
+  SessionBindingSnapshot,
+} from "../../src/shared/types.js";
 
 describe("ContextTracker: usage calibration & agy auto-compact detection", () => {
   it("never double-counts inclusive cache reads and anchors context bar to authoritative usage_update.used", () => {
@@ -146,6 +151,71 @@ describe("ProtocolTracer: coalescing, redaction, and ring buffer", () => {
     expect(thoughtDetail.payload).toBe("Think step 1");
     expect(pushed.some((e) => e.mode === "update")).toBe(true);
 
+    // Frames from ses-1 must NEVER appear when querying ses-2
+    expect(tracer.getFrames({ sessionID: "ses-2" }).frames).toHaveLength(0);
+
+    tracer.dispose();
+  });
+});
+
+describe("StatusHub: per-session isolation & live delta pushes", () => {
+  it("isolates session snapshots by sessionID and pushes dirty/deleted session deltas", async () => {
+    const tracer = new ProtocolTracer();
+    const hub = new StatusHub(tracer);
+    const emitted: BindingStatusSnapshot[] = [];
+    hub.attachEmitter({
+      emitStatus: (s) => emitted.push(s),
+      emitTrace: () => {},
+      emitAlert: () => {},
+    });
+
+    const emptyCtx = {
+      used: 12_000,
+      size: 1_048_576,
+      percent: 1,
+      lastInputTokens: 10_000,
+      lastCacheReadTokens: 8_000,
+      cacheHitRate: 80,
+      totalInputTokens: 10_000,
+      totalCacheReadTokens: 8_000,
+      totalOutputTokens: 200,
+      autoCompactCount: 0,
+    };
+
+    const snapA: SessionBindingSnapshot = {
+      sessionID: "ses_A",
+      agySessionId: "agy_A",
+      agent: "build",
+      modelId: "gemini-helium",
+      thoughtLevel: "low",
+      reused: true,
+      lastTransition: "reused",
+      metaSeq: 2,
+      activity: "streaming",
+      context: emptyCtx,
+      updatedAt: Date.now(),
+    };
+
+    hub.updateSession(snapA);
+
+    // Querying ses_A returns ses_A; querying ses_B returns undefined (no cross-session leakage)
+    expect(hub.getSnapshot("ses_A").session?.sessionID).toBe("ses_A");
+    expect(hub.getSnapshot("ses_B").session).toBeUndefined();
+
+    // Wait for debounced push (40ms)
+    await new Promise((r) => setTimeout(r, 80));
+    expect(emitted).toHaveLength(1);
+    expect(emitted[0]!.session).toBeUndefined();
+    expect(emitted[0]!.sessions?.ses_A?.activity).toBe("streaming");
+    expect(emitted[0]!.sessions?.ses_B).toBeUndefined();
+
+    hub.deleteSession("ses_A");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(emitted).toHaveLength(2);
+    expect(emitted[1]!.deletedSessionIDs).toEqual(["ses_A"]);
+    expect(hub.getSnapshot("ses_A").session).toBeUndefined();
+
+    hub.dispose();
     tracer.dispose();
   });
 });

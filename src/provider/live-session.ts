@@ -139,6 +139,8 @@ export class LiveSession implements PoolEntry {
   readonly cwd: string;
   readonly sideCall: boolean;
 
+  traceSessionID: string;
+
   private readonly deps: LiveSessionDeps;
 
   agySessionId = "";
@@ -178,6 +180,7 @@ export class LiveSession implements PoolEntry {
     this.deps = deps;
     this.fingerprint = config.fingerprint;
     this.sessionKey = config.sessionKey;
+    this.traceSessionID = config.sessionKey;
     this.cwd = config.cwd;
     this.sideCall = Boolean(config.sideCall);
     this.currentAgentMode = config.agentMode;
@@ -246,7 +249,7 @@ export class LiveSession implements PoolEntry {
           log: (m) => deps.log("warn", `bridge: ${m}`),
           onWire: (ev) => {
             deps.statusHub.tracer.recordMcp({
-              sessionID: config.sessionKey,
+              sessionID: live?.traceSessionID ?? config.sessionKey,
               agySessionId: live?.agySessionId,
               direction: ev.direction,
               kind: ev.kind,
@@ -285,7 +288,7 @@ export class LiveSession implements PoolEntry {
         controlTimeoutMs: deps.controlTimeoutMs,
         onWire: (ev) => {
           deps.statusHub.tracer.recordAcp({
-            sessionID: config.sessionKey,
+            sessionID: live?.traceSessionID ?? config.sessionKey,
             agySessionId: live?.agySessionId,
             direction: ev.direction,
             kind: ev.kind,

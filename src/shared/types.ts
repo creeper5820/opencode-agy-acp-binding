@@ -324,6 +324,8 @@ export interface BindingStatusSnapshot {
   catalog: CatalogSnapshot;
   quota: QuotaSnapshot;
   session?: SessionBindingSnapshot;
+  sessions?: Record<string, SessionBindingSnapshot>;
+  deletedSessionIDs?: string[];
   sessionsCount: number;
   updatedAt: number;
 }

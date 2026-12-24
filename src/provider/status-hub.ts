@@ -38,6 +38,8 @@ export class StatusHub {
     groups: [],
   };
   private readonly sessions = new Map<string, SessionBindingSnapshot>();
+  private readonly dirtySessions = new Set<string>();
+  private readonly deletedSessions = new Set<string>();
   private emitter?: StatusHubEmitter;
   private inflightQuota?: Promise<QuotaSnapshot>;
   private lastQuotaRefreshAt = 0;
@@ -76,11 +78,15 @@ export class StatusHub {
 
   updateSession(snapshot: SessionBindingSnapshot): void {
     this.sessions.set(snapshot.sessionID, snapshot);
+    this.deletedSessions.delete(snapshot.sessionID);
+    this.dirtySessions.add(snapshot.sessionID);
     this.scheduleStatusPush();
   }
 
   deleteSession(sessionID: string): void {
     if (this.sessions.delete(sessionID)) {
+      this.dirtySessions.delete(sessionID);
+      this.deletedSessions.add(sessionID);
       this.scheduleStatusPush();
     }
   }
@@ -141,7 +147,21 @@ export class StatusHub {
     if (!this.emitter || this.statusTimer) return;
     this.statusTimer = setTimeout(() => {
       this.statusTimer = undefined;
-      this.emitter?.emitStatus(this.getSnapshot());
+      const dirty: Record<string, SessionBindingSnapshot> = {};
+      for (const sid of this.dirtySessions) {
+        const snap = this.sessions.get(sid);
+        if (snap) dirty[sid] = snap;
+      }
+      this.dirtySessions.clear();
+      const deleted = [...this.deletedSessions];
+      this.deletedSessions.clear();
+
+      const snapshot: BindingStatusSnapshot = {
+        ...this.getSnapshot(),
+        ...(Object.keys(dirty).length > 0 ? { sessions: dirty } : {}),
+        ...(deleted.length > 0 ? { deletedSessionIDs: deleted } : {}),
+      };
+      this.emitter?.emitStatus(snapshot);
     }, 40);
     this.statusTimer.unref?.();
   }

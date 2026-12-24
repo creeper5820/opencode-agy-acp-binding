@@ -10,12 +10,14 @@ import type {
   TraceFrameSummary,
 } from "../shared/types.js";
 
-const MAX_LOCAL_FRAMES = 400;
+const MAX_SESSION_LOCAL_FRAMES = 250;
+const MAX_GLOBAL_LOCAL_FRAMES = 400;
 
 export interface BindingTuiState {
   status: BindingStatusSnapshot;
-  sessions: Record<string, SessionBindingSnapshot>;
-  frames: TraceFrameSummary[];
+  sessions: Record<string, SessionBindingSnapshot | undefined>;
+  framesBySession: Record<string, TraceFrameSummary[]>;
+  allFrames: TraceFrameSummary[];
   connected: boolean;
   lastError?: string;
 }
@@ -37,6 +39,22 @@ export interface BindingTuiStore {
   clearTrace: (sessionID?: string) => Promise<void>;
   refresh: (scope?: "all" | "models" | "usage", sessionID?: string) => Promise<void>;
   dispose: () => void;
+}
+
+function mergeUpsertFrame(
+  list: readonly TraceFrameSummary[] | undefined,
+  frame: TraceFrameSummary,
+  limit: number,
+): TraceFrameSummary[] {
+  const prev = list ?? [];
+  const idx = prev.findIndex((f) => f.seq === frame.seq);
+  if (idx >= 0) {
+    const next = [...prev];
+    next[idx] = frame;
+    return next;
+  }
+  const next = [...prev, frame];
+  return next.length > limit ? next.slice(-limit) : next;
 }
 
 export function createBindingTuiStore(context: Context): BindingTuiStore {
@@ -63,45 +81,81 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
   const [state, setState] = createStore<BindingTuiState>({
     status: INITIAL_STATUS,
     sessions: {},
-    frames: [],
+    framesBySession: {},
+    allFrames: [],
     connected: false,
   });
   const [refreshing, setRefreshing] = createSignal(false);
 
-  const applyStatus = (raw: unknown) => {
+  const applyStatus = (raw: unknown, requestedSessionID?: string) => {
     if (!raw || typeof raw !== "object") return;
     const snap = raw as BindingStatusSnapshot;
     if (!snap.catalog || !snap.account || !snap.quota) return;
+
     setState("connected", true);
     setState("lastError", undefined);
-    setState("status", reconcile(snap));
+    setState(
+      "status",
+      reconcile({
+        account: snap.account,
+        catalog: snap.catalog,
+        quota: snap.quota,
+        sessionsCount: snap.sessionsCount,
+        updatedAt: snap.updatedAt,
+      }),
+    );
+
     if (snap.session) {
       setState("sessions", snap.session.sessionID, reconcile(snap.session));
+    } else if (requestedSessionID) {
+      setState("sessions", requestedSessionID, undefined);
+    }
+
+    if (snap.sessions) {
+      for (const [sid, sess] of Object.entries(snap.sessions)) {
+        setState("sessions", sid, reconcile(sess));
+      }
+    }
+
+    if (snap.deletedSessionIDs) {
+      for (const sid of snap.deletedSessionIDs) {
+        setState("sessions", sid, undefined);
+      }
     }
   };
 
-  const upsertFrame = (mode: "append" | "update", frame: TraceFrameSummary) => {
-    if (!frame || typeof frame.seq !== "number") return;
-    const idx = state.frames.findIndex((f) => f.seq === frame.seq);
-    if (idx >= 0) {
-      setState("frames", idx, reconcile(frame));
-      return;
+  const upsertFrame = (_mode: "append" | "update", frame: TraceFrameSummary) => {
+    if (!frame || typeof frame.seq !== "number" || !frame.sessionID) return;
+
+    // Strictly isolated per-session frame ring buffer
+    const existingList = state.framesBySession[frame.sessionID];
+    if (!existingList) {
+      setState("framesBySession", frame.sessionID, [frame]);
+    } else {
+      const idx = existingList.findIndex((f) => f.seq === frame.seq);
+      if (idx >= 0) {
+        setState("framesBySession", frame.sessionID, idx, reconcile(frame));
+      } else {
+        setState("framesBySession", frame.sessionID, (prev) =>
+          mergeUpsertFrame(prev, frame, MAX_SESSION_LOCAL_FRAMES),
+        );
+      }
     }
-    if (mode === "update" && idx < 0) {
-      setState("frames", (prev) => [...prev, frame].slice(-MAX_LOCAL_FRAMES));
-      return;
+
+    // Global ring buffer (only displayed when user explicitly toggles [a] All in Wire Inspector)
+    const globalIdx = state.allFrames.findIndex((f) => f.seq === frame.seq);
+    if (globalIdx >= 0) {
+      setState("allFrames", globalIdx, reconcile(frame));
+    } else {
+      setState("allFrames", (prev) => mergeUpsertFrame(prev, frame, MAX_GLOBAL_LOCAL_FRAMES));
     }
-    setState("frames", (prev) => {
-      const next = [...prev, frame];
-      return next.length > MAX_LOCAL_FRAMES ? next.slice(-MAX_LOCAL_FRAMES) : next;
-    });
   };
 
   const syncStatus = async (sessionID?: string) => {
     try {
       const res = await rpc.getStatus(sessionID ? { sessionID } : {}, resolveOpts(sessionID));
       const data = res && typeof res === "object" && "data" in res ? res.data : res;
-      applyStatus(data);
+      applyStatus(data, sessionID);
     } catch (error) {
       setState("lastError", error instanceof Error ? error.message : String(error));
     }
@@ -117,8 +171,13 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
         resolveOpts(sessionID),
       );
       const data = res && typeof res === "object" && "data" in res ? res.data : res;
-      if (data && Array.isArray(data.frames)) {
-        setState("frames", reconcile(data.frames as TraceFrameSummary[]));
+      if (!data || !Array.isArray(data.frames)) return;
+      const frames = data.frames as TraceFrameSummary[];
+      if (sessionID) {
+        const own = frames.filter((f) => f.sessionID === sessionID);
+        setState("framesBySession", sessionID, reconcile(own));
+      } else {
+        setState("allFrames", reconcile(frames));
       }
     } catch {
       // ignore transient sync failure
@@ -142,9 +201,11 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
     try {
       await rpc.clearTrace(sessionID ? { sessionID } : {}, resolveOpts(sessionID));
       if (sessionID) {
-        setState("frames", (prev) => prev.filter((f) => f.sessionID !== sessionID));
+        setState("framesBySession", sessionID, []);
+        setState("allFrames", (prev) => prev.filter((f) => f.sessionID !== sessionID));
       } else {
-        setState("frames", []);
+        setState("framesBySession", reconcile({}));
+        setState("allFrames", []);
       }
     } catch {
       // ignore
@@ -200,12 +261,10 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
   }
 
   void syncStatus();
-  void syncTrace();
 
   const pollTimer = setInterval(() => {
     if (!state.connected) {
       void syncStatus();
-      void syncTrace();
     }
   }, 3_000);
   pollTimer.unref?.();

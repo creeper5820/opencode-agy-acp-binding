@@ -940,14 +940,15 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       await deps.pool.release(SIDE_POOL_KEY);
     }
 
+    const sideTraceId = prep.sourceSessionId
+      ? `${prep.sourceSessionId}:${prep.kind ?? "side"}`
+      : `__side:${prep.kind ?? "aux"}`;
     let created = false;
     const acquired = await waitBounded(
       deps.pool.acquire(SIDE_POOL_KEY, sideFingerprint, () => {
         created = true;
         return LiveSession.create(deps, {
-          sessionKey: prep.sourceSessionId
-            ? `${prep.sourceSessionId}:${prep.kind}`
-            : `__side:${prep.kind ?? "aux"}`,
+          sessionKey: sideTraceId,
           fingerprint: sideFingerprint,
           cwd: sideCwd,
           sideCall: true,
@@ -968,6 +969,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     }
 
     const live = acquired.value;
+    live.traceSessionID = sideTraceId;
     try {
       if (!created) {
         const openParams = {

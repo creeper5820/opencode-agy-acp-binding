@@ -15,14 +15,22 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
   const [selectedSeq, setSelectedSeq] = createSignal<number | undefined>(undefined);
   const [detail, setDetail] = createSignal<TraceFrameDetail | undefined>(undefined);
 
+  // Reset selection & sync isolated session trace whenever sessionID or scope changes
+  createEffect(() => {
+    const sid = props.sessionID;
+    const all = scopeAll();
+    setSelectedSeq(undefined);
+    setDetail(undefined);
+    void props.store.syncTrace(all ? undefined : sid);
+  });
+
   const visibleFrames = createMemo<TraceFrameSummary[]>(() => {
     const ch = channel();
-    const all = scopeAll();
-    return props.store.state.frames.filter((f) => {
-      if (!all && f.sessionID !== props.sessionID) return false;
-      if (ch !== "all" && f.channel !== ch) return false;
-      return true;
-    });
+    const base = scopeAll()
+      ? props.store.state.allFrames
+      : (props.store.state.framesBySession[props.sessionID] ?? []);
+    if (ch === "all") return base;
+    return base.filter((f) => f.channel === ch);
   });
 
   // Auto-follow latest frame unless paused
@@ -107,30 +115,68 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
     return ctx.theme.text.base;
   };
 
+  const detailMetaLine = createMemo(() => {
+    const item = detail();
+    if (!item) return "选择一条传输帧查看完整报文。";
+    const dirLabel =
+      item.direction === "tx" ? "OpenCode → agy" : item.direction === "rx" ? "agy → OpenCode" : "Internal";
+    const dur = item.durationMs !== undefined ? ` · ${item.durationMs}ms` : "";
+    return `#${item.seq} · ${formatDirection(item.direction)} ${dirLabel} · ${item.channel.toUpperCase()} · ${item.method} · ${formatBytes(item.bytes)}${dur}`;
+  });
+
   return (
-    <box flexDirection="column" flexGrow={1} minHeight={0} gap={1}>
-      <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
-        <text fg={ctx.theme.text.muted}>
+    <box
+      flexDirection="column"
+      width="100%"
+      flexGrow={1}
+      flexBasis={0}
+      minHeight={0}
+      overflow="hidden"
+      gap={1}
+    >
+      {/* Fixed 1-row filter/control bar */}
+      <box
+        flexDirection="row"
+        justifyContent="space-between"
+        width="100%"
+        height={1}
+        minHeight={1}
+        maxHeight={1}
+        flexShrink={0}
+        overflow="hidden"
+        gap={1}
+      >
+        <text fg={ctx.theme.text.muted} flexGrow={1} wrapMode="none" truncate>
           [a] 范围:{scopeAll() ? "全部" : "当前会话"} · [c] 通道:{channel().toUpperCase()} · [p]{" "}
           {paused() ? "已暂停" : "实时跟随"} · [x] 清空
         </text>
-        <text fg={ctx.theme.text.faint}>{visibleFrames().length} frames</text>
+        <text fg={ctx.theme.text.faint} flexShrink={0} wrapMode="none">
+          {visibleFrames().length} frames
+        </text>
       </box>
 
+      {/* Fixed 45% height Protocol Timeline */}
       <box
         flexDirection="column"
-        flexGrow={1}
+        width="100%"
+        flexGrow={45}
         flexBasis={0}
         minHeight={0}
+        overflow="hidden"
         border
         borderColor={ctx.theme.border.base}
-        padding={1}
+        paddingX={1}
+        paddingY={0}
         title="Protocol Timeline (↑/↓ 或 j/k 选择)"
       >
-        <scrollbox flexGrow={1} minHeight={0} stickyScroll={!paused()} stickyStart="bottom">
+        <scrollbox width="100%" flexGrow={1} minHeight={0} stickyScroll={!paused()} stickyStart="bottom">
           <Show
             when={visibleFrames().length > 0}
-            fallback={<text fg={ctx.theme.text.faint}>暂无协议传输记录，发一条消息即可实时查看。</text>}
+            fallback={
+              <text fg={ctx.theme.text.faint} wrapMode="none" truncate>
+                {scopeAll() ? "暂无协议传输记录。" : "当前会话暂无协议传输记录，发一条消息即可实时查看。"}
+              </text>
+            }
           >
             <For each={visibleFrames()}>
               {(frame) => {
@@ -138,14 +184,24 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
                 const dur = frame.durationMs !== undefined ? ` ${frame.durationMs}ms` : "";
                 const methodLabel =
                   frame.method.length > 18 ? `${frame.method.slice(0, 17)}…` : frame.method.padEnd(18, " ");
-                const summaryText =
-                  frame.summary.length > 26 ? `${frame.summary.slice(0, 25)}…` : frame.summary;
                 return (
-                  <box backgroundColor={isSelected() ? ctx.theme.background.selection : undefined}>
-                    <text fg={isSelected() ? ctx.theme.text.selection : frameColor(frame)}>
+                  <box
+                    width="100%"
+                    height={1}
+                    minHeight={1}
+                    maxHeight={1}
+                    flexShrink={0}
+                    overflow="hidden"
+                    backgroundColor={isSelected() ? ctx.theme.background.selection : undefined}
+                  >
+                    <text
+                      fg={isSelected() ? ctx.theme.text.selection : frameColor(frame)}
+                      wrapMode="none"
+                      truncate
+                    >
                       {isSelected() ? "▸ " : "  "}
                       {formatTimeShort(frame.ts)} {formatDirection(frame.direction)}{" "}
-                      {frame.channel.toUpperCase().padEnd(3, " ")} {methodLabel} {summaryText} (
+                      {frame.channel.toUpperCase().padEnd(3, " ")} {methodLabel} {frame.summary} (
                       {formatBytes(frame.bytes)}
                       {dur})
                     </text>
@@ -157,35 +213,32 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
         </scrollbox>
       </box>
 
+      {/* Fixed 55% height Payload Detail */}
       <box
         flexDirection="column"
-        flexGrow={1}
+        width="100%"
+        flexGrow={55}
         flexBasis={0}
         minHeight={0}
+        overflow="hidden"
         border
         borderColor={ctx.theme.border.base}
-        padding={1}
+        paddingX={1}
+        paddingY={0}
         title="Payload 详情 (OpenCode ↔ agy)"
       >
-        <scrollbox flexGrow={1} minHeight={0}>
-          <Show
-            when={detail()}
-            fallback={<text fg={ctx.theme.text.faint}>选择一条传输帧查看完整报文。</text>}
-          >
+        {/* Pinned 1-row frame metadata header */}
+        <box width="100%" height={1} minHeight={1} maxHeight={1} flexShrink={0} overflow="hidden">
+          <text fg={detail() ? ctx.theme.text.muted : ctx.theme.text.faint} wrapMode="none" truncate>
+            {detailMetaLine()}
+          </text>
+        </box>
+        <scrollbox width="100%" flexGrow={1} flexBasis={0} minHeight={0}>
+          <Show when={detail()}>
             {(item: () => TraceFrameDetail) => (
-              <box flexDirection="column" gap={1}>
-                <text fg={ctx.theme.text.muted}>
-                  #{item().seq} · {formatDirection(item().direction)}{" "}
-                  {item().direction === "tx"
-                    ? "OpenCode → agy"
-                    : item().direction === "rx"
-                      ? "agy → OpenCode"
-                      : "Internal"}{" "}
-                  · {item().channel.toUpperCase()} · {item().method} · {formatBytes(item().bytes)}
-                  {item().durationMs !== undefined ? ` · ${item().durationMs}ms` : ""}
-                </text>
-                <text fg={ctx.theme.text.base}>{item().payload}</text>
-              </box>
+              <text fg={ctx.theme.text.base} wrapMode="char">
+                {item().payload}
+              </text>
             )}
           </Show>
         </scrollbox>
