@@ -108,8 +108,8 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
   };
 
   return (
-    <box flexDirection="column" flexGrow={1} gap={1}>
-      <box flexDirection="row" justifyContent="space-between">
+    <box flexDirection="column" flexGrow={1} minHeight={0} gap={1}>
+      <box flexDirection="row" justifyContent="space-between" flexShrink={0}>
         <text fg={ctx.theme.text.muted}>
           [a] 范围:{scopeAll() ? "全部" : "当前会话"} · [c] 通道:{channel().toUpperCase()} · [p]{" "}
           {paused() ? "已暂停" : "实时跟随"} · [x] 清空
@@ -120,12 +120,14 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
       <box
         flexDirection="column"
         flexGrow={1}
+        flexBasis={0}
+        minHeight={0}
         border
         borderColor={ctx.theme.border.base}
         padding={1}
         title="Protocol Timeline (↑/↓ 或 j/k 选择)"
       >
-        <scrollbox flexGrow={1} stickyScroll={!paused()} stickyStart="bottom">
+        <scrollbox flexGrow={1} minHeight={0} stickyScroll={!paused()} stickyStart="bottom">
           <Show
             when={visibleFrames().length > 0}
             fallback={<text fg={ctx.theme.text.faint}>暂无协议传输记录，发一条消息即可实时查看。</text>}
@@ -134,13 +136,17 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
               {(frame) => {
                 const isSelected = () => selectedSeq() === frame.seq;
                 const dur = frame.durationMs !== undefined ? ` ${frame.durationMs}ms` : "";
+                const methodLabel =
+                  frame.method.length > 18 ? `${frame.method.slice(0, 17)}…` : frame.method.padEnd(18, " ");
+                const summaryText =
+                  frame.summary.length > 26 ? `${frame.summary.slice(0, 25)}…` : frame.summary;
                 return (
                   <box backgroundColor={isSelected() ? ctx.theme.background.selection : undefined}>
                     <text fg={isSelected() ? ctx.theme.text.selection : frameColor(frame)}>
                       {isSelected() ? "▸ " : "  "}
                       {formatTimeShort(frame.ts)} {formatDirection(frame.direction)}{" "}
-                      {frame.channel.toUpperCase().padEnd(3, " ")} {frame.method.padEnd(20, " ")}{" "}
-                      {frame.summary} ({formatBytes(frame.bytes)}
+                      {frame.channel.toUpperCase().padEnd(3, " ")} {methodLabel} {summaryText} (
+                      {formatBytes(frame.bytes)}
                       {dur})
                     </text>
                   </box>
@@ -154,12 +160,14 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
       <box
         flexDirection="column"
         flexGrow={1}
+        flexBasis={0}
+        minHeight={0}
         border
         borderColor={ctx.theme.border.base}
         padding={1}
         title="Payload 详情 (OpenCode ↔ agy)"
       >
-        <scrollbox flexGrow={1}>
+        <scrollbox flexGrow={1} minHeight={0}>
           <Show
             when={detail()}
             fallback={<text fg={ctx.theme.text.faint}>选择一条传输帧查看完整报文。</text>}

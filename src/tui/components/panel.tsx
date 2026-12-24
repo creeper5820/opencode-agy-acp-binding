@@ -53,9 +53,9 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
   const activeModels = createMemo(() => status().catalog.models.filter((m) => !m.hidden));
 
   return (
-    <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
+    <box flexDirection="column" flexGrow={1} minHeight={0} padding={1} gap={1}>
       {/* Header & Tabs */}
-      <box flexDirection="column">
+      <box flexDirection="column" flexShrink={0}>
         <box flexDirection="row" gap={1}>
           <text fg={ctx.theme.text.base}>
             <b>Antigravity</b>
@@ -73,7 +73,7 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
       </box>
 
       <Show when={tab() === "overview"}>
-        <scrollbox flexGrow={1}>
+        <scrollbox flexGrow={1} minHeight={0}>
           <box flexDirection="column" gap={1}>
             {/* Account & Subscription */}
             <box
