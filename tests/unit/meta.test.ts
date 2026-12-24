@@ -73,6 +73,7 @@ describe("meta & system splitter", () => {
     expect(a).toBe(b);
     expect(a).toContain("<opencode-meta-update>");
     expect(a).toContain("<opencode-user-steer>");
+    expect(a).toContain("NEVER format file references as `[name](file:///...)`");
   });
 
   it("produces zero diff when unchanged and minimal append XML on agent switch or new AGENTS.md", () => {

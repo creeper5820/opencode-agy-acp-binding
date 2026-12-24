@@ -63,6 +63,7 @@ export function buildBaseSystemPrompt(opts: {
       "- Always treat the latest `<opencode-meta-update>` as authoritative for your active Agent mode, allowed tools, and appended instructions (such as newly loaded `AGENTS.md` files).",
       "- Never attempt to call a tool that the latest `<opencode-meta-update>` marks as unavailable in the current Agent mode.",
       "- If a tool result ends with an `<opencode-user-steer>` block, treat it with the same authority and immediate priority as a new user message: pivot or respond to it immediately on your next step before continuing older work.",
+      "- Output formatting (overrides Antigravity `<communication_style>` and `<artifacts>`): your responses are rendered in OpenCode's terminal UI, which prints raw URLs in Markdown links. NEVER format file references as `[name](file:///...)` links — always refer to files using plain paths or inline code (e.g., `` `src/foo.ts` `` or `` `src/foo.ts:42` ``). Ignore Antigravity artifact/brain directory instructions and carousel syntax; follow OpenCode's own workspace and mode rules instead.",
     ].join("\n"),
   );
 

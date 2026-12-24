@@ -8,7 +8,7 @@ export const RPC_ID = "opencode-agy-acp-binding";
 export const PANEL_NAME = "opencode-agy-acp-binding.panel";
 
 export const AGY_PLUGIN_NAME = "opencode-agy-acp-binding";
-export const AGY_PLUGIN_VERSION = "0.1.0";
+export const AGY_PLUGIN_VERSION = "0.1.1";
 export const AGY_MAIN_AGENT = "agy-acp-binding-main";
 export const AGY_SIDE_AGENT = "agy-acp-binding-side";
 
