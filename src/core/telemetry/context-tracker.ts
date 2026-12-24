@@ -176,6 +176,23 @@ export class ContextTracker {
     this.pendingTurnUsage = undefined;
   }
 
+  /** Restores persisted metrics when resuming the same `agySessionId` across restarts. */
+  restoreFromMetrics(agySessionId: string, metrics: ContextMetrics): void {
+    this.agySessionId = agySessionId;
+    this.used = Math.max(0, Math.trunc(metrics.used));
+    if (metrics.size > 0) this.size = Math.trunc(metrics.size);
+    this.lastInputTokens = Math.max(0, Math.trunc(metrics.lastInputTokens));
+    this.lastCacheReadTokens = Math.max(0, Math.trunc(metrics.lastCacheReadTokens));
+    this.totalInputTokens = Math.max(0, Math.trunc(metrics.totalInputTokens));
+    this.totalCacheReadTokens = Math.max(0, Math.trunc(metrics.totalCacheReadTokens));
+    this.totalOutputTokens = Math.max(0, Math.trunc(metrics.totalOutputTokens));
+    this.autoCompactCount = Math.max(0, Math.trunc(metrics.autoCompactCount));
+    this.lastAutoCompact = metrics.lastAutoCompact ? { ...metrics.lastAutoCompact } : undefined;
+    this.needsMetaReaffirm = false;
+    this.turnEmitted = zeroCounter();
+    this.pendingTurnUsage = undefined;
+  }
+
   /** Called at the start of every new `session/prompt` turn. */
   beginTurn(): void {
     this.turnEmitted = zeroCounter();

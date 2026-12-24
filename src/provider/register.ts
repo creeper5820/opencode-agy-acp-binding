@@ -14,13 +14,18 @@ import {
   flagContextToolErrors,
   stripDuplicateSystemInstructions,
 } from "../core/meta/system-splitter.js";
-import { MemorySessionStore, StorageSessionStore } from "../core/sync/anchor-store.js";
+import {
+  MemorySessionStore,
+  StorageSessionStore,
+  snapshotFromSessionRecord,
+} from "../core/sync/anchor-store.js";
 import { ProtocolTracer } from "../core/tracer/protocol-tracer.js";
 import {
   AGENT_HEADER,
   AGY_MODEL_HEADER,
   AGY_PLUGIN_NAME,
   AGY_SIDE_AGENT,
+  bindingDataDir,
   DEFAULT_CONTEXT_LIMIT,
   DEFAULT_OUTPUT_LIMIT,
   FORK_HEADER,
@@ -152,7 +157,9 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   const disposeAc = new AbortController();
   let disposed = false;
 
-  const tracer = new ProtocolTracer();
+  const tracer = new ProtocolTracer({
+    persistDir: path.join(bindingDataDir(env), "traces"),
+  });
   const statusHub = new StatusHub(tracer);
   const poolAttachment = defaultPoolRegistry.attach();
   const store = ctx.storage ? new StorageSessionStore(ctx.storage) : new MemorySessionStore();
@@ -475,6 +482,12 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   const rpcReg = await ctx.rpc.register(BindingRpc, {
     getStatus: async (input) => {
       const req = input as { sessionID?: string };
+      if (req?.sessionID && !statusHub.hasSession(req.sessionID)) {
+        const saved = await store.get(req.sessionID).catch(() => undefined);
+        if (saved) {
+          statusHub.seedSession(snapshotFromSessionRecord(req.sessionID, saved));
+        }
+      }
       return statusHub.getSnapshot(req?.sessionID) as unknown as Record<string, unknown>;
     },
     getTrace: async (input) => {
@@ -484,6 +497,9 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
         limit?: number;
         channel?: string;
       };
+      if (req?.sessionID) {
+        await tracer.hydrateSession(req.sessionID);
+      }
       const result = tracer.getFrames(req);
       return {
         frames: result.frames as unknown as Array<Record<string, unknown>>,

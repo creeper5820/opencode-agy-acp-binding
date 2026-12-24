@@ -1,4 +1,8 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { StorageSessionStore, snapshotFromSessionRecord } from "../../src/core/sync/anchor-store.js";
 import { buildCalibratedAiSdkUsage, ContextTracker } from "../../src/core/telemetry/context-tracker.js";
 import { ProtocolTracer, type TracePushEvent } from "../../src/core/tracer/protocol-tracer.js";
 import { StatusHub } from "../../src/provider/status-hub.js";
@@ -217,5 +221,134 @@ describe("StatusHub: per-session isolation & live delta pushes", () => {
 
     hub.dispose();
     tracer.dispose();
+  });
+
+  it("persists and hydrates session traces + binding telemetry across restarts without cross-session leakage", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agy-trace-persist-"));
+    try {
+      // 1. Trace persistence & hydration across fresh ProtocolTracer instances
+      const t1 = new ProtocolTracer({ persistDir: dir, persistDebounceMs: 20 });
+      t1.addSecret("secret-token-xyz");
+      t1.recordAcp({
+        sessionID: "ses_persist_A",
+        agySessionId: "agy-persist-1",
+        direction: "tx",
+        kind: "request",
+        id: 1,
+        method: "session/prompt",
+        bytes: 80,
+        payload: { token: "secret-token-xyz", text: "hello" },
+      });
+      t1.recordMcp({
+        sessionID: "ses_persist_A",
+        agySessionId: "agy-persist-1",
+        direction: "tx",
+        kind: "response",
+        method: "tools/call(shell)",
+        status: "ok",
+        summary: "ok",
+        payload: { text: "done" },
+        bytes: 42,
+        durationMs: 18,
+      });
+      await t1.flushSession("ses_persist_A");
+      t1.dispose();
+
+      // Fresh server instance hydrates ses_persist_A cleanly, while ses_persist_B stays empty
+      const t2 = new ProtocolTracer({ persistDir: dir });
+      await t2.hydrateSession("ses_persist_A");
+      await t2.hydrateSession("ses_persist_B");
+
+      const framesA = t2.getFrames({ sessionID: "ses_persist_A" }).frames;
+      expect(framesA).toHaveLength(2);
+      expect(framesA[0]!.method).toBe("session/prompt");
+      expect(framesA[1]!.method).toBe("tools/call(shell)");
+      const detail0 = t2.getDetail(framesA[0]!.seq)!;
+      expect(detail0.payload).toContain("[REDACTED]");
+      expect(detail0.payload).not.toContain("secret-token-xyz");
+      expect(t2.getFrames({ sessionID: "ses_persist_B" }).frames).toHaveLength(0);
+
+      // Clearing ses_persist_A also removes persisted disk file
+      t2.clear("ses_persist_A");
+      await new Promise((r) => setTimeout(r, 30));
+      t2.dispose();
+
+      const t3 = new ProtocolTracer({ persistDir: dir });
+      await t3.hydrateSession("ses_persist_A");
+      expect(t3.getFrames({ sessionID: "ses_persist_A" }).frames).toHaveLength(0);
+      t3.dispose();
+
+      // 2. Persisted SessionRecord.binding + ContextTracker restoration
+      const kv = new Map<string, string>();
+      const store = new StorageSessionStore({
+        get: async (k) => kv.get(k),
+        set: async (k, v) => {
+          kv.set(k, String(v));
+        },
+        remove: async (k) => {
+          kv.delete(k);
+        },
+      });
+
+      const savedBinding: SessionBindingSnapshot = {
+        sessionID: "ses_persist_A",
+        agySessionId: "agy-persist-1",
+        agent: "build",
+        modelId: "gemini-4-neon",
+        thoughtLevel: "xhigh",
+        rawAgyModelId: "gemini-4-neon-xhigh",
+        reused: true,
+        lastTransition: "reused",
+        metaSeq: 3,
+        activity: "streaming",
+        context: {
+          used: 180_000,
+          size: 1_048_576,
+          percent: 17.2,
+          lastInputTokens: 175_000,
+          lastCacheReadTokens: 170_000,
+          cacheHitRate: 97.1,
+          totalInputTokens: 350_000,
+          totalCacheReadTokens: 330_000,
+          totalOutputTokens: 4_000,
+          autoCompactCount: 0,
+        },
+        updatedAt: Date.now(),
+      };
+
+      await store.set("ses_persist_A", {
+        agySessionId: "agy-persist-1",
+        fingerprint: "fp-1",
+        messageHashes: ["h1"],
+        interrupted: false,
+        binding: savedBinding,
+        updatedAt: Date.now(),
+      });
+
+      const loaded = await store.get("ses_persist_A");
+      expect(loaded?.binding?.modelId).toBe("gemini-4-neon");
+      const restoredSnap = snapshotFromSessionRecord("ses_persist_A", loaded!);
+      expect(restoredSnap.activity).toBe("idle");
+      expect(restoredSnap.modelId).toBe("gemini-4-neon");
+      expect(restoredSnap.thoughtLevel).toBe("xhigh");
+      expect(restoredSnap.context.used).toBe(180_000);
+      expect(restoredSnap.context.cacheHitRate).toBe(97.1);
+
+      // ContextTracker seeded from persisted metrics keeps auto-compact detection working on resume
+      const autoCompacts: AutoCompactEvent[] = [];
+      const tracker = new ContextTracker({ onAutoCompact: (e) => autoCompacts.push(e) });
+      tracker.restoreFromMetrics("agy-persist-1", restoredSnap.context);
+      expect(tracker.getMetrics().used).toBe(180_000);
+      expect(tracker.getMetrics().cacheHitRate).toBe(97.1);
+      tracker.observeUpdate("agy-persist-1", {
+        sessionUpdate: "usage_update",
+        used: 25_000,
+        size: 1_048_576,
+      });
+      expect(autoCompacts).toHaveLength(1);
+      expect(autoCompacts[0]!.fromTokens).toBe(180_000);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,11 @@
-import { REVERT_ANCHOR_LIMIT } from "../../shared/constants.js";
-import type { MetaStateSnapshot } from "../../shared/types.js";
+import { DEFAULT_CONTEXT_LIMIT, REVERT_ANCHOR_LIMIT } from "../../shared/constants.js";
+import type {
+  AutoCompactEvent,
+  ContextMetrics,
+  MetaStateSnapshot,
+  SessionBindingSnapshot,
+  SessionTransitionKind,
+} from "../../shared/types.js";
 import type { RevertAnchor, SessionRecord } from "./sync-planner.js";
 
 const SESSION_PREFIX = "sessions/";
@@ -45,6 +51,111 @@ function parseMetaState(raw: unknown): MetaStateSnapshot | undefined {
   };
 }
 
+const VALID_TRANSITIONS = new Set<SessionTransitionKind>([
+  "new",
+  "reused",
+  "resumed",
+  "forked_tip",
+  "forked_mid_rebuild",
+  "compact_rebuild",
+  "revert_rebuild",
+  "unrevert_resumed",
+  "cwd_changed",
+]);
+
+function numOr(v: unknown, fallback: number): number {
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+}
+
+function parseAutoCompact(raw: unknown): AutoCompactEvent | undefined {
+  if (!isObject(raw)) return undefined;
+  if (typeof raw.at !== "number" || typeof raw.fromTokens !== "number" || typeof raw.toTokens !== "number") {
+    return undefined;
+  }
+  const reason = raw.reason === "explicit_signal" ? "explicit_signal" : "usage_drop";
+  return { at: raw.at, fromTokens: raw.fromTokens, toTokens: raw.toTokens, reason };
+}
+
+function parseContextMetrics(raw: unknown): ContextMetrics | undefined {
+  if (!isObject(raw)) return undefined;
+  const lastAutoCompact = parseAutoCompact(raw.lastAutoCompact);
+  return {
+    used: numOr(raw.used, 0),
+    size: numOr(raw.size, DEFAULT_CONTEXT_LIMIT),
+    percent: numOr(raw.percent, 0),
+    lastInputTokens: numOr(raw.lastInputTokens, 0),
+    lastCacheReadTokens: numOr(raw.lastCacheReadTokens, 0),
+    cacheHitRate: numOr(raw.cacheHitRate, 0),
+    totalInputTokens: numOr(raw.totalInputTokens, 0),
+    totalCacheReadTokens: numOr(raw.totalCacheReadTokens, 0),
+    totalOutputTokens: numOr(raw.totalOutputTokens, 0),
+    autoCompactCount: numOr(raw.autoCompactCount, 0),
+    ...(lastAutoCompact ? { lastAutoCompact } : {}),
+  };
+}
+
+function parseBindingSnapshot(raw: unknown): SessionBindingSnapshot | undefined {
+  if (!isObject(raw)) return undefined;
+  if (typeof raw.sessionID !== "string" || !raw.sessionID) return undefined;
+  const context = parseContextMetrics(raw.context);
+  if (!context) return undefined;
+  const transition =
+    typeof raw.lastTransition === "string" &&
+    VALID_TRANSITIONS.has(raw.lastTransition as SessionTransitionKind)
+      ? (raw.lastTransition as SessionTransitionKind)
+      : "resumed";
+  return {
+    sessionID: raw.sessionID,
+    ...(typeof raw.agySessionId === "string" ? { agySessionId: raw.agySessionId } : {}),
+    ...(typeof raw.agent === "string" ? { agent: raw.agent } : {}),
+    ...(typeof raw.modelId === "string" ? { modelId: raw.modelId } : {}),
+    ...(typeof raw.thoughtLevel === "string" ? { thoughtLevel: raw.thoughtLevel } : {}),
+    ...(typeof raw.rawAgyModelId === "string" ? { rawAgyModelId: raw.rawAgyModelId } : {}),
+    reused: typeof raw.reused === "boolean" ? raw.reused : true,
+    lastTransition: transition,
+    metaSeq: numOr(raw.metaStateSeq ?? raw.metaSeq, 0),
+    activity: typeof raw.activity === "string" ? raw.activity : "idle",
+    context,
+    updatedAt: numOr(raw.updatedAt, Date.now()),
+  };
+}
+
+export function snapshotFromSessionRecord(sessionID: string, record: SessionRecord): SessionBindingSnapshot {
+  if (record.binding) {
+    return {
+      ...record.binding,
+      sessionID,
+      agySessionId: record.agySessionId,
+      agent: record.binding.agent ?? record.metaState?.agent,
+      metaSeq: record.metaState?.seq ?? record.binding.metaSeq,
+      activity: "idle",
+      updatedAt: record.updatedAt,
+    };
+  }
+  return {
+    sessionID,
+    agySessionId: record.agySessionId,
+    agent: record.metaState?.agent,
+    reused: true,
+    lastTransition: "resumed",
+    metaSeq: record.metaState?.seq ?? 0,
+    activity: "idle",
+    context: {
+      used: 0,
+      size: DEFAULT_CONTEXT_LIMIT,
+      percent: 0,
+      lastInputTokens: 0,
+      lastCacheReadTokens: 0,
+      cacheHitRate: 0,
+      totalInputTokens: 0,
+      totalCacheReadTokens: 0,
+      totalOutputTokens: 0,
+      autoCompactCount: 0,
+    },
+    updatedAt: record.updatedAt,
+  };
+}
+
 function parseRecord(raw: unknown): SessionRecord | undefined {
   const parsed = typeof raw === "string" ? safeJsonParse(raw) : raw;
   if (!isObject(parsed)) return undefined;
@@ -53,6 +164,8 @@ function parseRecord(raw: unknown): SessionRecord | undefined {
   if (!isStringArray(parsed.messageHashes)) return undefined;
   if (typeof parsed.interrupted !== "boolean") return undefined;
   if (typeof parsed.updatedAt !== "number" || !Number.isFinite(parsed.updatedAt)) return undefined;
+  const metaState = parseMetaState(parsed.metaState);
+  const binding = parseBindingSnapshot(parsed.binding);
   return {
     agySessionId: parsed.agySessionId,
     fingerprint: parsed.fingerprint,
@@ -61,7 +174,8 @@ function parseRecord(raw: unknown): SessionRecord | undefined {
     ...(isStringArray(parsed.submittedHashes) ? { submittedHashes: [...parsed.submittedHashes] } : {}),
     ...(typeof parsed.pendingTurn === "boolean" ? { pendingTurn: parsed.pendingTurn } : {}),
     ...(typeof parsed.deliveredCount === "number" ? { deliveredCount: parsed.deliveredCount } : {}),
-    ...(parseMetaState(parsed.metaState) ? { metaState: parseMetaState(parsed.metaState) } : {}),
+    ...(metaState ? { metaState } : {}),
+    ...(binding ? { binding } : {}),
     updatedAt: parsed.updatedAt,
   };
 }

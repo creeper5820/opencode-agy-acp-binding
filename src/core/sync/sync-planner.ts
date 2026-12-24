@@ -1,6 +1,12 @@
 import type { LanguageModelV3Message, LanguageModelV3Prompt } from "@ai-sdk/provider";
 import { MAX_PROMPT_BYTES, PROVIDER_ID } from "../../shared/constants.js";
-import type { AcpContentBlock, MetaStateSnapshot, PiggybackPayload, ToolImage } from "../../shared/types.js";
+import type {
+  AcpContentBlock,
+  MetaStateSnapshot,
+  PiggybackPayload,
+  SessionBindingSnapshot,
+  ToolImage,
+} from "../../shared/types.js";
 import {
   type ExtractedToolResult,
   extractToolResults,
@@ -24,6 +30,7 @@ export interface SessionRecord {
   pendingTurn?: boolean;
   deliveredCount?: number;
   metaState?: MetaStateSnapshot;
+  binding?: SessionBindingSnapshot;
   updatedAt: number;
 }
 

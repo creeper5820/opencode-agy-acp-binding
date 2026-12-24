@@ -12,6 +12,7 @@ import type {
   TraceKind,
   TraceStatus,
 } from "../../shared/types.js";
+import { type PersistedTraceFrame, TraceDiskStore } from "./trace-store.js";
 
 export interface TracePushEvent {
   mode: "append" | "update";
@@ -238,16 +239,24 @@ function summarizeAcp(input: AcpTraceInput): { method: string; summary: string; 
  */
 export class ProtocolTracer {
   private readonly coalesceMs: number;
+  private readonly persistDebounceMs: number;
+  private readonly diskStore?: TraceDiskStore;
   private readonly secrets: string[] = [];
   private readonly bySeq = new Map<number, StoredFrame>();
   private readonly bySession = new Map<string, number[]>();
   private readonly globalSeqs: number[] = [];
   private readonly coalesceSlots = new Map<string, CoalesceSlot>();
+  private readonly hydratedSessions = new Set<string>();
+  private readonly hydrating = new Map<string, Promise<void>>();
+  private readonly dirtyPersistSessions = new Set<string>();
+  private readonly persistTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly listeners = new Set<(event: TracePushEvent) => void>();
   private nextSeq = 1;
 
-  constructor(opts?: { coalesceMs?: number }) {
+  constructor(opts?: { coalesceMs?: number; persistDir?: string; persistDebounceMs?: number }) {
     this.coalesceMs = opts?.coalesceMs ?? TRACE_COALESCE_MS;
+    this.persistDebounceMs = opts?.persistDebounceMs ?? 500;
+    this.diskStore = opts?.persistDir ? new TraceDiskStore(opts.persistDir) : undefined;
   }
 
   addSecret(secret: string | undefined): void {
@@ -379,6 +388,7 @@ export class ProtocolTracer {
             existing.dirty = false;
             const s = this.bySeq.get(existing.seq);
             if (s) this.emit({ mode: "update", frame: s.summary });
+            this.schedulePersist(sessionID);
           }
         }, this.coalesceMs);
         existing.timer.unref?.();
@@ -419,7 +429,86 @@ export class ProtocolTracer {
     if (slot.dirty) {
       const stored = this.bySeq.get(slot.seq);
       if (stored) this.emit({ mode: "update", frame: stored.summary });
+      this.schedulePersist(sessionID);
     }
+  }
+
+  /**
+   * Lazily hydrates persisted trace frames for `sessionID` from disk so re-entering a
+   * session after a restart immediately restores its Wire Feed & Payload history.
+   */
+  async hydrateSession(sessionID: string): Promise<void> {
+    if (!this.diskStore?.canPersist(sessionID)) return;
+    if (this.hydratedSessions.has(sessionID)) return;
+    const inflight = this.hydrating.get(sessionID);
+    if (inflight) return inflight;
+
+    const run = (async () => {
+      try {
+        const persisted = await this.diskStore!.loadSession(sessionID);
+        this.hydratedSessions.add(sessionID);
+        if (persisted.length === 0) return;
+        // Only populate if no live frames have already been recorded in this process
+        if ((this.bySession.get(sessionID)?.length ?? 0) > 0) return;
+        const list: number[] = [];
+        this.bySession.set(sessionID, list);
+        for (const item of persisted) {
+          const seq = this.nextSeq++;
+          const summary: TraceFrameSummary = { ...item.summary, seq, sessionID };
+          this.bySeq.set(seq, {
+            summary,
+            payload: item.payload,
+            truncated: item.truncated,
+          });
+          list.push(seq);
+          this.globalSeqs.push(seq);
+        }
+        if (this.globalSeqs.length > TRACE_GLOBAL_LIMIT * 4) {
+          this.globalSeqs.splice(0, this.globalSeqs.length - TRACE_GLOBAL_LIMIT * 4);
+        }
+      } finally {
+        this.hydrating.delete(sessionID);
+      }
+    })();
+
+    this.hydrating.set(sessionID, run);
+    return run;
+  }
+
+  /** Immediately persists any buffered frames for `sessionID` to disk. */
+  async flushSession(sessionID: string): Promise<void> {
+    this.flushCoalesced(sessionID);
+    const timer = this.persistTimers.get(sessionID);
+    if (timer) {
+      clearTimeout(timer);
+      this.persistTimers.delete(sessionID);
+    }
+    this.dirtyPersistSessions.delete(sessionID);
+    await this.writeSessionToDisk(sessionID);
+  }
+
+  private schedulePersist(sessionID: string): void {
+    if (!this.diskStore?.canPersist(sessionID)) return;
+    this.dirtyPersistSessions.add(sessionID);
+    if (this.persistTimers.has(sessionID)) return;
+    const timer = setTimeout(() => {
+      this.persistTimers.delete(sessionID);
+      if (!this.dirtyPersistSessions.delete(sessionID)) return;
+      void this.writeSessionToDisk(sessionID);
+    }, this.persistDebounceMs);
+    timer.unref?.();
+    this.persistTimers.set(sessionID, timer);
+  }
+
+  private async writeSessionToDisk(sessionID: string): Promise<void> {
+    if (!this.diskStore?.canPersist(sessionID)) return;
+    const seqs = this.bySession.get(sessionID) ?? [];
+    const frames: PersistedTraceFrame[] = [];
+    for (const seq of seqs) {
+      const stored = this.bySeq.get(seq);
+      if (stored) frames.push(stored);
+    }
+    await this.diskStore.saveSession(sessionID, frames);
   }
 
   private appendFrame(input: {
@@ -489,6 +578,7 @@ export class ProtocolTracer {
     }
 
     this.emit({ mode: "append", frame: summary });
+    this.schedulePersist(input.sessionID);
     return seq;
   }
 
@@ -539,6 +629,13 @@ export class ProtocolTracer {
   clear(sessionID?: string): void {
     if (sessionID) {
       this.flushCoalesced(sessionID);
+      const timer = this.persistTimers.get(sessionID);
+      if (timer) {
+        clearTimeout(timer);
+        this.persistTimers.delete(sessionID);
+      }
+      this.dirtyPersistSessions.delete(sessionID);
+      this.hydratedSessions.add(sessionID);
       const list = this.bySession.get(sessionID) ?? [];
       this.bySession.delete(sessionID);
       const removeSet = new Set(list);
@@ -546,16 +643,27 @@ export class ProtocolTracer {
         if (removeSet.has(this.globalSeqs[i]!)) this.globalSeqs.splice(i, 1);
       }
       for (const seq of list) this.bySeq.delete(seq);
+      void this.diskStore?.deleteSession(sessionID);
       return;
     }
     for (const key of [...this.coalesceSlots.keys()]) this.flushCoalesced(key);
+    for (const timer of this.persistTimers.values()) clearTimeout(timer);
+    this.persistTimers.clear();
+    this.dirtyPersistSessions.clear();
     this.bySession.clear();
     this.globalSeqs.length = 0;
     this.bySeq.clear();
+    void this.diskStore?.deleteAll();
   }
 
   dispose(): void {
     for (const key of [...this.coalesceSlots.keys()]) this.flushCoalesced(key);
+    for (const timer of this.persistTimers.values()) clearTimeout(timer);
+    this.persistTimers.clear();
+    for (const sid of [...this.dirtyPersistSessions]) {
+      this.dirtyPersistSessions.delete(sid);
+      void this.writeSessionToDisk(sid);
+    }
     this.listeners.clear();
   }
 }

@@ -15,10 +15,12 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
   const [selectedSeq, setSelectedSeq] = createSignal<number | undefined>(undefined);
   const [detail, setDetail] = createSignal<TraceFrameDetail | undefined>(undefined);
 
-  // Reset selection & sync isolated session trace whenever sessionID or scope changes
+  // Reset selection & sync isolated session trace whenever sessionID, location, or scope changes
   createEffect(() => {
     const sid = props.sessionID;
     const all = scopeAll();
+    const _locDir = ctx.data.session.get(sid)?.location?.directory;
+    void _locDir;
     setSelectedSeq(undefined);
     setDetail(undefined);
     void props.store.syncTrace(all ? undefined : sid);

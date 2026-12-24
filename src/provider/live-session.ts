@@ -23,8 +23,10 @@ import type {
   AcpContentBlock,
   AcpSessionUpdate,
   BridgeToolDef,
+  ContextMetrics,
   MetaStateSnapshot,
   PromptResult,
+  SessionBindingSnapshot,
   SessionTransitionKind,
 } from "../shared/types.js";
 import { AgyBindingError, classifyAgyError } from "./errors.js";
@@ -105,6 +107,7 @@ export interface LiveSessionConfig {
   modelTarget: ResolvedAgyModel;
   resumeId?: string;
   forkFromId?: string;
+  initialContext?: ContextMetrics;
 }
 
 export function stableFingerprint(accountIdentity: string, cwd: string): string {
@@ -312,6 +315,9 @@ export class LiveSession implements PoolEntry {
 
       if (config.resumeId) {
         await live.resumeOrOpen(config.resumeId, openParams, config.modelTarget);
+        if (live.resumed && config.initialContext) {
+          live.contextTracker.restoreFromMetrics(live.agySessionId, config.initialContext);
+        }
       } else if (config.forkFromId) {
         await live.forkOrOpen(config.forkFromId, openParams, config.modelTarget);
       } else {
@@ -508,9 +514,8 @@ export class LiveSession implements PoolEntry {
     this.publishStatus();
   }
 
-  publishStatus(): void {
-    if (this.sideCall) return;
-    this.deps.statusHub.updateSession({
+  buildSnapshot(activityOverride?: string): SessionBindingSnapshot {
+    return {
       sessionID: this.sessionKey,
       agySessionId: this.agySessionId || undefined,
       agent: this.currentAgentMode,
@@ -524,10 +529,15 @@ export class LiveSession implements PoolEntry {
         this.lastTransition === "forked_tip",
       lastTransition: this.lastTransition,
       metaSeq: this.metaState?.seq ?? 0,
-      activity: this.activity,
+      activity: activityOverride ?? this.activity,
       context: this.contextTracker.getMetrics(),
       updatedAt: Date.now(),
-    });
+    };
+  }
+
+  publishStatus(): void {
+    if (this.sideCall) return;
+    this.deps.statusHub.updateSession(this.buildSnapshot());
   }
 
   private handlePermission(req: Parameters<typeof decidePermission>[0]) {

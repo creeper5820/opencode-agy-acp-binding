@@ -47,6 +47,9 @@ export const TRACE_COALESCE_MS = 100;
 export const TRACE_SESSION_LIMIT = 300;
 export const TRACE_GLOBAL_LIMIT = 150;
 export const TRACE_MAX_PAYLOAD_CHARS = 16_384;
+export const TRACE_DISK_SESSION_LIMIT = 80;
+export const TRACE_DISK_PAYLOAD_CHARS = 4_096;
+export const TRACE_DISK_MAX_FILES = 50;
 export const MAX_PROMPT_BYTES = 160_000;
 export const REVERT_ANCHOR_LIMIT = 6;
 

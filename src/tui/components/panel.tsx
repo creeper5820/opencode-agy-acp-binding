@@ -21,6 +21,8 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
 
   createEffect(() => {
     const sid = props.panel.sessionID;
+    const _locDir = ctx.data.session.get(sid)?.location?.directory;
+    void _locDir;
     void props.store.syncStatus(sid);
     void props.store.syncTrace(sid);
   });

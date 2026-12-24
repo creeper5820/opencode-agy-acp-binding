@@ -499,6 +499,12 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       const forkFromId =
         !resumeId && forkDecision?.kind === "tip_fork" ? forkDecision.sourceAgySessionId : undefined;
 
+      const initialContext =
+        resumeId && storedRecord?.agySessionId === resumeId ? storedRecord.binding?.context : undefined;
+      if (resumeId) {
+        await deps.statusHub.tracer.hydrateSession(key);
+      }
+
       let created = false;
       const acquired = await waitBounded(
         deps.pool.acquire(key, fingerprint, async () => {
@@ -514,6 +520,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
             modelTarget: target,
             resumeId,
             forkFromId,
+            initialContext,
           });
           if (s.resumed && preDecision?.kind === "unrevert_resume") {
             s.record = {
@@ -1044,11 +1051,12 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
         out.error(new AgyBindingError("empty_reply", EMPTY_REPLY_TEXT));
         return;
       }
+      const usage = live.contextTracker.reconcileFinalUsage(lastResult?.usage);
       await this.writeRecord(live, o, false);
       out.emit({
         type: "finish",
         finishReason: lastResult ? mapStopReason(lastResult.stopReason) : STOP_FINISH,
-        usage: live.contextTracker.reconcileFinalUsage(lastResult?.usage),
+        usage,
       });
       live.publishStatus();
       return;
@@ -1090,11 +1098,12 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       return;
     }
 
+    const usage = live.contextTracker.reconcileFinalUsage(driven.result.usage);
     await this.writeRecord(live, o, false);
     out.emit({
       type: "finish",
       finishReason: mapStopReason(driven.result.stopReason),
-      usage: live.contextTracker.reconcileFinalUsage(driven.result.usage),
+      usage,
     });
     live.publishStatus();
   }
@@ -1127,11 +1136,12 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     if (outcome.kind === "tool-calls") {
       turn.answered = false;
       live.setActivity("waiting_tool");
+      const usage = live.contextTracker.takeStepUsage();
       await this.writeRecord(live, o, true, deferredFromIndex);
       out.emit({
         type: "finish",
         finishReason: { unified: "tool-calls", raw: undefined },
-        usage: live.contextTracker.takeStepUsage(),
+        usage,
       });
       live.publishStatus();
       return { kind: "tool-calls" };
@@ -1258,6 +1268,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       pendingTurn,
       deliveredCount: deliveredCount !== undefined ? Math.min(deliveredCount, hashes.length) : hashes.length,
       metaState: live.metaState,
+      binding: live.buildSnapshot(pendingTurn ? "waiting_tool" : "idle"),
       updatedAt: Date.now(),
     };
     live.record = next;
@@ -1267,6 +1278,9 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
         `could not persist session state: ${err instanceof Error ? err.message : String(err)}`,
       );
     });
+    if (!pendingTurn) {
+      await this.deps.statusHub.tracer.flushSession(live.sessionKey).catch(() => {});
+    }
   }
 
   private async markInterrupted(
@@ -1283,10 +1297,12 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       interrupted: true,
       ...(submittedHashes && submittedHashes.length > 0 ? { submittedHashes } : {}),
       metaState: live.metaState,
+      binding: live.buildSnapshot("idle"),
       updatedAt: Date.now(),
     };
     live.record = next;
     await this.deps.store.set(sessionKey, next).catch(() => {});
+    await this.deps.statusHub.tracer.flushSession(sessionKey).catch(() => {});
   }
 }
 

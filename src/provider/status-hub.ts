@@ -76,6 +76,16 @@ export class StatusHub {
     this.scheduleStatusPush();
   }
 
+  hasSession(sessionID: string): boolean {
+    return this.sessions.has(sessionID);
+  }
+
+  /** Seeds a restored snapshot from disk only if no live snapshot is already present. */
+  seedSession(snapshot: SessionBindingSnapshot): void {
+    if (this.sessions.has(snapshot.sessionID)) return;
+    this.sessions.set(snapshot.sessionID, snapshot);
+  }
+
   updateSession(snapshot: SessionBindingSnapshot): void {
     this.sessions.set(snapshot.sessionID, snapshot);
     this.deletedSessions.delete(snapshot.sessionID);

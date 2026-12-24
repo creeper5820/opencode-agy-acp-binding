@@ -36,6 +36,9 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
 
   createEffect(() => {
     const sid = props.sessionID;
+    // Track reactive session location so re-entering a session across directories re-syncs once ready
+    const _locDir = ctx.data.session.get(sid)?.location?.directory;
+    void _locDir;
     void props.store.syncStatus(sid);
     void props.store.syncTrace(sid);
   });
