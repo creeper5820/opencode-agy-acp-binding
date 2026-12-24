@@ -1,0 +1,5 @@
+{
+  "name": "opencode-agy-acp-binding",
+  "version": "0.1.0",
+  "description": "Bridges OpenCode tools into agy over MCP for the opencode-agy-acp-binding provider"
+}
