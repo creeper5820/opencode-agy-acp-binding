@@ -29,7 +29,6 @@ const SESSION_HEIGHT = 4;
 const WIRE_HEADER_HEIGHT = 1;
 const WIRE_ROWS_HEIGHT = 4;
 const WIRE_SECTION_HEIGHT = WIRE_HEADER_HEIGHT + WIRE_ROWS_HEIGHT;
-const DIVIDER_LINE = "─".repeat(80);
 
 export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: string }) {
   const ctx = usePlugin();
@@ -111,21 +110,29 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
       </box>
 
       {/* Divider (fixed 1 row) */}
-      <box width="100%" height={1} minHeight={1} maxHeight={1} flexShrink={0} overflow="hidden">
-        <text fg={ctx.theme.border.base} wrapMode="none" truncate>
-          {DIVIDER_LINE}
-        </text>
-      </box>
+      <box
+        width="100%"
+        height={1}
+        minHeight={1}
+        maxHeight={1}
+        flexShrink={0}
+        border={["top"]}
+        borderColor={ctx.theme.border.base}
+      />
 
       {/* Quotas (fixed 6 rows) */}
       <QuotaView quota={props.store.state.status.quota} compact />
 
       {/* Divider (fixed 1 row) */}
-      <box width="100%" height={1} minHeight={1} maxHeight={1} flexShrink={0} overflow="hidden">
-        <text fg={ctx.theme.border.base} wrapMode="none" truncate>
-          {DIVIDER_LINE}
-        </text>
-      </box>
+      <box
+        width="100%"
+        height={1}
+        minHeight={1}
+        maxHeight={1}
+        flexShrink={0}
+        border={["top"]}
+        borderColor={ctx.theme.border.base}
+      />
 
       {/* Current Session Context & Cache (fixed 4 rows, strictly current sessionID) */}
       <box
@@ -203,11 +210,15 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
       </box>
 
       {/* Divider (fixed 1 row) */}
-      <box width="100%" height={1} minHeight={1} maxHeight={1} flexShrink={0} overflow="hidden">
-        <text fg={ctx.theme.border.base} wrapMode="none" truncate>
-          {DIVIDER_LINE}
-        </text>
-      </box>
+      <box
+        width="100%"
+        height={1}
+        minHeight={1}
+        maxHeight={1}
+        flexShrink={0}
+        border={["top"]}
+        borderColor={ctx.theme.border.base}
+      />
 
       {/* Compact Real-Time Wire Feed (fixed 5 rows, strictly current sessionID) */}
       <box

@@ -11,9 +11,9 @@ type PanelTab = "overview" | "wire";
 
 const HEADER_HEIGHT = 2;
 const ACCOUNT_CARD_HEIGHT = 6;
-const QUOTA_CARD_HEIGHT = 9;
+const QUOTA_CARD_HEIGHT = 11;
 const SESSION_CARD_HEIGHT = 8;
-const MODELS_CARD_HEIGHT = 11;
+const MODELS_CARD_HEIGHT = 10;
 
 export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiStore }) {
   const ctx = usePlugin();
