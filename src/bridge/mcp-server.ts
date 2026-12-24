@@ -231,7 +231,7 @@ export class McpBridge {
         method: `tools/call(${name})`,
         toolName: name,
         status: "pending",
-        summary: `${name} (${inputBytes}B)`,
+        summary: name,
         payload: inputPayload,
         bytes: inputBytes,
       });
@@ -307,7 +307,7 @@ export class McpBridge {
         method: `tools/call(${name})`,
         toolName: name,
         status: outcome.isError ? "error" : "ok",
-        summary: `${outcome.isError ? "error" : "ok"} ${responseBytes}B${piggySuffix}`,
+        summary: `${outcome.isError ? "error" : "ok"}${piggySuffix}`,
         payload: {
           isError: Boolean(outcome.isError),
           text: outcome.text,

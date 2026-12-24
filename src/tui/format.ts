@@ -3,6 +3,7 @@ import type {
   CatalogSnapshot,
   SessionTransitionKind,
   TraceDirection,
+  TraceFrameSummary,
 } from "../shared/types.js";
 
 export function formatTokens(tokens: number): string {
@@ -50,6 +51,50 @@ export function formatDirection(direction: TraceDirection): string {
   if (direction === "tx") return "→";
   if (direction === "rx") return "←";
   return "•";
+}
+
+export function formatCompactActivity(activity: string): string {
+  switch (activity) {
+    case "waiting_tool":
+      return "tool";
+    case "streaming":
+      return "run";
+    case "stopped":
+      return "stop";
+    default:
+      return activity;
+  }
+}
+
+export function formatCompactFrame(frame: TraceFrameSummary): string {
+  const dir = formatDirection(frame.direction);
+  const cleanSummary = frame.summary.replace(/call_mcp_tool→/g, "");
+
+  if (frame.channel === "mcp") {
+    const toolMatch = /^tools\/call\((.+)\)$/.exec(frame.method);
+    if (toolMatch) {
+      const tool = toolMatch[1]!;
+      return cleanSummary === tool ? `${dir} mcp ${tool}` : `${dir} mcp ${tool} ${cleanSummary}`;
+    }
+    return `${dir} mcp ${frame.method.replace(/^tools\//, "")} ${cleanSummary}`;
+  }
+
+  if (frame.channel === "system") {
+    return `${dir} ${frame.method.replace(/^(?:session|agy):/, "")} ${cleanSummary}`;
+  }
+
+  if (frame.method === "stream:text") return `${dir} text ${cleanSummary}`;
+  if (frame.method === "stream:thought") return `${dir} think ${cleanSummary}`;
+  if (frame.method === "update:usage") return `${dir} usage ${cleanSummary.replace(/^ctx /, "")}`;
+  if (frame.method === "update:tool_call" || frame.method === "update:tool_call_update") {
+    return `${dir} tool ${cleanSummary}`;
+  }
+  if (frame.method === "update:config") return `${dir} config ${cleanSummary}`;
+  if (frame.method === "permission") return `${dir} perm ${cleanSummary}`;
+  if (frame.method.startsWith("session/")) {
+    return `${dir} ${frame.method.slice("session/".length)} ${cleanSummary}`;
+  }
+  return `${dir} ${frame.method.replace(/^update:/, "")} ${cleanSummary}`;
 }
 
 export function formatTransition(kind: SessionTransitionKind): string {

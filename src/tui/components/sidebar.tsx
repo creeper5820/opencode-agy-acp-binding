@@ -4,7 +4,8 @@ import type { SessionBindingSnapshot } from "../../shared/types.js";
 import {
   formatBar,
   formatCatalogBanner,
-  formatDirection,
+  formatCompactActivity,
+  formatCompactFrame,
   formatTokens,
   formatTransition,
 } from "../format.js";
@@ -155,7 +156,7 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
                 当前会话尚未使用 Antigravity
               </text>
               <text fg={ctx.theme.text.faint} wrapMode="none" truncate>
-                Ctx {formatBar(0, 10)} --/--
+                Ctx {formatBar(0, 8)} --/--
               </text>
               <text fg={ctx.theme.text.faint} wrapMode="none" truncate>
                 Cache --
@@ -194,10 +195,11 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
                 </text>
                 <text fg={ctx.theme.text.muted} wrapMode="none" truncate>
                   {s().modelId ?? "-"}
-                  {s().thoughtLevel ? `#${s().thoughtLevel}` : ""} · m#{s().metaSeq} · {s().activity}
+                  {s().thoughtLevel ? `#${s().thoughtLevel}` : ""} · #{s().metaSeq} ·{" "}
+                  {formatCompactActivity(s().activity)}
                 </text>
                 <text fg={ctx.theme.text.base} wrapMode="none" truncate>
-                  Ctx {formatBar(usedFraction(), 10)} {formatTokens(ctxMetrics().used)}/
+                  Ctx {formatBar(usedFraction(), 8)} {formatTokens(ctxMetrics().used)}/
                   {formatTokens(ctxMetrics().size)} ({ctxMetrics().percent}%)
                 </text>
                 <text fg={fourthLine().fg} wrapMode="none" truncate>
@@ -262,8 +264,7 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
                         : ctx.theme.text.muted;
                 return (
                   <text fg={fg} wrapMode="none" truncate>
-                    {formatDirection(frame.direction)} {frame.channel.toUpperCase()} {frame.method}{" "}
-                    {frame.summary}
+                    {formatCompactFrame(frame)}
                   </text>
                 );
               }}

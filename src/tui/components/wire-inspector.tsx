@@ -183,7 +183,8 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
                 const isSelected = () => selectedSeq() === frame.seq;
                 const dur = frame.durationMs !== undefined ? ` ${frame.durationMs}ms` : "";
                 const methodLabel =
-                  frame.method.length > 18 ? `${frame.method.slice(0, 17)}…` : frame.method.padEnd(18, " ");
+                  frame.method.length > 16 ? `${frame.method.slice(0, 15)}…` : frame.method.padEnd(16, " ");
+                const displaySummary = frame.summary.replace(/call_mcp_tool→/g, "mcp→");
                 return (
                   <box
                     width="100%"
@@ -201,7 +202,7 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
                     >
                       {isSelected() ? "▸ " : "  "}
                       {formatTimeShort(frame.ts)} {formatDirection(frame.direction)}{" "}
-                      {frame.channel.toUpperCase().padEnd(3, " ")} {methodLabel} {frame.summary} (
+                      {frame.channel.toUpperCase().padEnd(3, " ")} {methodLabel} {displaySummary} (
                       {formatBytes(frame.bytes)}
                       {dur})
                     </text>
