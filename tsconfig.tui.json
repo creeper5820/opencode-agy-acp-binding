@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "jsxImportSource": "@opentui/solid"
+  },
+  "include": ["src/tui/**/*.ts", "src/tui/**/*.tsx", "src/shared/**/*.ts"],
+  "exclude": ["dist", "node_modules"]
+}

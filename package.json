@@ -1,0 +1,82 @@
+{
+  "name": "opencode-agy-acp-binding",
+  "version": "0.1.0",
+  "description": "Decoupled OpenCode V2 provider & TUI inspector binding for Antigravity CLI (ACP) with full tool registry, cache-preserving agent/meta append, thinking-level variants, and protocol wire visualization",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./rpc": {
+      "types": "./dist/rpc.d.ts",
+      "import": "./dist/rpc.js"
+    },
+    "./sdk-placeholder": {
+      "types": "./dist/sdk-placeholder.d.ts",
+      "import": "./dist/sdk-placeholder.js"
+    },
+    "./tui": "./src/tui/index.tsx"
+  },
+  "files": [
+    "dist",
+    "src/tui",
+    "src/shared",
+    "agy-plugin",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "tidy": "biome check --write .",
+    "lint": "biome check .",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tui.json --noEmit",
+    "check:boundaries": "node scripts/check-boundaries.mjs",
+    "check": "pnpm lint && pnpm typecheck && pnpm check:boundaries",
+    "test": "vitest run tests/unit",
+    "test:watch": "vitest tests/unit",
+    "test:live": "AGY_LIVE_TEST=1 vitest run tests/live",
+    "prepack": "pnpm check && pnpm test && pnpm build",
+    "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "@ai-sdk/provider": "^4.0.43",
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@opencode/plugin": "^2.6.7",
+    "ajv": "^8.20.0"
+  },
+  "peerDependencies": {
+    "@opentui/core": ">=0.8.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@opentui/core": {
+      "optional": true
+    },
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@opencode/theme": "2.6.7",
+    "@opentui/core": "^0.9.19",
+    "@opentui/solid": "^0.9.19",
+    "@types/node": "^26.6.12",
+    "lefthook": "^2.3.3",
+    "solid-js": "^1.9.17",
+    "tsup": "^9.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

@@ -1,0 +1,21 @@
+pre-commit:
+  parallel: true
+  commands:
+    tidy:
+      glob: "*.{ts,tsx,js,mjs,json,jsonc}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+      stage_fixed: true
+    boundaries:
+      run: pnpm check:boundaries
+
+commit-msg:
+  commands:
+    conventional:
+      run: node scripts/check-commit-msg.mjs {1}
+
+pre-push:
+  commands:
+    check:
+      run: pnpm check
+    test:
+      run: pnpm test
