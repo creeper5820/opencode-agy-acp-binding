@@ -148,12 +148,22 @@ export function userBlocks(msg: LanguageModelV3Message): AcpContentBlock[] {
   return blocks;
 }
 
+export const TOOL_MEDIA_PREFIX = "Attached media from tool result:";
+
 export function isToolMediaMessage(msg: LanguageModelV3Message): boolean {
   if (msg.role !== "user" || msg.content.length < 2) return false;
   const first = msg.content[0];
-  if (first?.type !== "text") return false;
-  if (!/attached|media|image|file/i.test(first.text)) return false;
+  if (first?.type !== "text" || first.text !== TOOL_MEDIA_PREFIX) return false;
   return msg.content.slice(1).every((p) => p.type === "file");
+}
+
+export function trailingUserStartIndex(prompt: LanguageModelV3Prompt): number | undefined {
+  const msgs = prompt.filter((m) => m.role !== "system");
+  let i = msgs.length;
+  while (i > 0 && msgs[i - 1]!.role === "user" && !isToolMediaMessage(msgs[i - 1]!)) {
+    i--;
+  }
+  return i < msgs.length ? i : undefined;
 }
 
 export function foldToolMedia(outcome: ToolOutcome, mediaMsg: LanguageModelV3Message): ToolOutcome {
@@ -298,7 +308,13 @@ function toCheckpointEntries(msgs: readonly LanguageModelV3Message[]): Checkpoin
         else if (p.type === "file") parts.push(fileNote(p));
       }
       const body = parts.join("\n").trim();
-      if (body) entries.push({ kind: "user", header: "[user]", body, rawBytes: byteLen(body) });
+      if (body) {
+        if (isToolMediaMessage(msg)) {
+          entries.push({ kind: "tool", header: "[tool]", body, rawBytes: byteLen(body) });
+        } else {
+          entries.push({ kind: "user", header: "[user]", body, rawBytes: byteLen(body) });
+        }
+      }
     } else if (msg.role === "assistant") {
       const parts: string[] = [];
       for (const p of msg.content) {

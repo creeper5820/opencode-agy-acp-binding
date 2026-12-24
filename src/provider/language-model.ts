@@ -19,13 +19,13 @@ import {
   createInitialMetaState,
 } from "../core/meta/meta-appender.js";
 import type { SessionStoreLike } from "../core/sync/anchor-store.js";
-import { hashPromptMessages, historyBlocks } from "../core/sync/hashing.js";
+import { hashPromptMessages, historyBlocks, trailingUserStartIndex } from "../core/sync/hashing.js";
 import {
-  buildPiggybackPayload,
   canResumeRecord,
   decideFork,
   decideSync,
   type ExtractedToolResult,
+  planToolBoundaryDelivery,
   type SessionRecord,
 } from "../core/sync/sync-planner.js";
 import {
@@ -442,7 +442,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
             );
 
             // Attempt immediate tool-boundary piggybacking onto the last actively parked MCP tool call!
-            const piggyback = buildPiggybackPayload({
+            const delivery = planToolBoundaryDelivery({
               metaBlock,
               metaLabel,
               trailingUserBlocks: decision.trailingUserBlocks,
@@ -450,7 +450,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
             const { piggybacked, deliveredAny } = this.resolveToolResultsWithPiggyback(
               existingLive,
               decision.toolResults,
-              piggyback,
+              delivery.piggyback,
             );
 
             if (deliveredAny) {
@@ -458,7 +458,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
                 existingLive.metaState = nextState;
                 existingLive.lastTransition = "reused";
                 existingLive.publishStatus();
-                await this.step(o, existingLive, [], out, target);
+                await this.step(o, existingLive, delivery.deferredPromptBlocks, out, target);
               } else {
                 // All tool calls had already soft-timed-out; fall back to sending after turn settles
                 const fallbackPending: AcpContentBlock[] = [
@@ -743,7 +743,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
         // Normal reuse (`continue` or `catch-up`): NEVER rebuild session!
         live.needsPendingTurnRecovery = false;
         live.lastTransition = "reused";
-        const { metaBlock, nextState } = this.computeMetaAttachment(
+        const { metaBlock, metaLabel, nextState } = this.computeMetaAttachment(
           live,
           agent,
           activeToolNames,
@@ -753,15 +753,20 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
 
         const cancelledAbortedTurn = Boolean(previousTurn && abortedContinue);
         if (decision.kind === "continue" && !cancelledAbortedTurn && decision.toolResults.length > 0) {
-          const piggyback = buildPiggybackPayload({
+          const delivery = planToolBoundaryDelivery({
             metaBlock,
+            metaLabel,
             trailingUserBlocks: decision.trailingUserBlocks,
           });
-          const { piggybacked } = this.resolveToolResultsWithPiggyback(live, decision.toolResults, piggyback);
+          const { piggybacked } = this.resolveToolResultsWithPiggyback(
+            live,
+            decision.toolResults,
+            delivery.piggyback,
+          );
           live.metaState = nextState;
           live.publishStatus();
           const nextBlocks = piggybacked
-            ? []
+            ? delivery.deferredPromptBlocks
             : [
                 ...(metaBlock ? [{ type: "text" as const, text: metaBlock }] : []),
                 ...decision.trailingUserBlocks,
@@ -845,7 +850,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
   private resolveToolResultsWithPiggyback(
     live: LiveSession,
     toolResults: readonly ExtractedToolResult[],
-    piggyback: ReturnType<typeof buildPiggybackPayload>,
+    piggyback: ReturnType<typeof planToolBoundaryDelivery>["piggyback"],
   ): { piggybacked: boolean; deliveredAny: boolean } {
     let lastActiveIndex = -1;
     for (let i = toolResults.length - 1; i >= 0; i--) {
@@ -1002,17 +1007,22 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     target: ResolvedAgyModel,
     idPrefix = "",
   ): Promise<void> {
-    const priorDeferred = live.takeDeferredBlocks();
+    const { blocks: priorDeferred, fromIndex: priorDeferredStart } = live.takeDeferred();
     let pendingBlocks = [...priorDeferred, ...decisionBlocks];
     let lastResult: PromptResult | undefined;
     let nudged = false;
 
     const resumedTurn = live.turn;
     if (resumedTurn) {
-      const driven = await this.drive(o, live, resumedTurn, out);
+      const deferredFromIndex =
+        pendingBlocks.length > 0 ? (priorDeferredStart ?? trailingUserStartIndex(o.prompt)) : undefined;
+      const driven = await this.drive(o, live, resumedTurn, out, deferredFromIndex);
       if (driven.kind !== "settled") {
-        if (driven.kind === "tool-calls" && pendingBlocks.length > 0) live.deferBlocks(pendingBlocks);
-        else if (priorDeferred.length > 0 && !live.dead) live.deferBlocks(priorDeferred);
+        if (driven.kind === "tool-calls" && pendingBlocks.length > 0) {
+          live.deferBlocks(pendingBlocks, deferredFromIndex);
+        } else if (priorDeferred.length > 0 && !live.dead) {
+          live.deferBlocks(priorDeferred, priorDeferredStart);
+        }
         return;
       }
       lastResult = driven.result;
@@ -1046,7 +1056,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     const modelSwitch = await waitBounded(live.ensureModel(target), o.abortSignal);
     if (modelSwitch.kind !== "done") {
       if (!live.dead) {
-        if (priorDeferred.length > 0) live.deferBlocks(priorDeferred);
+        if (priorDeferred.length > 0) live.deferBlocks(priorDeferred, priorDeferredStart);
         if (lateResults.length > 0) live.pending.requeueLateResults(lateResults);
       }
       out.error(o.abortSignal?.reason ?? new Error("Aborted switching model"));
@@ -1059,7 +1069,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     let driven = await this.drive(o, live, turn, out);
     if (driven.kind !== "settled") {
       if (driven.kind === "tool-calls") turn.hasDeferred = false;
-      else if (priorDeferred.length > 0 && !live.dead) live.deferBlocks(priorDeferred);
+      else if (priorDeferred.length > 0 && !live.dead) live.deferBlocks(priorDeferred, priorDeferredStart);
       return;
     }
 
@@ -1092,6 +1102,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     live: LiveSession,
     turn: LiveTurn,
     out: StreamOut,
+    deferredFromIndex?: number,
   ): Promise<
     | { kind: "settled"; result: PromptResult }
     | { kind: "tool-calls" }
@@ -1114,7 +1125,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     if (outcome.kind === "tool-calls") {
       turn.answered = false;
       live.setActivity("waiting_tool");
-      await this.writeRecord(live, o, true);
+      await this.writeRecord(live, o, true, deferredFromIndex);
       out.emit({
         type: "finish",
         finishReason: { unified: "tool-calls", raw: undefined },
@@ -1233,6 +1244,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     live: LiveSession,
     o: LanguageModelV3CallOptions,
     pendingTurn: boolean,
+    deliveredCount?: number,
   ): Promise<void> {
     if (live.sideCall || !live.agySessionId) return;
     const hashes = hashPromptMessages(o.prompt);
@@ -1242,7 +1254,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       messageHashes: hashes,
       interrupted: false,
       pendingTurn,
-      deliveredCount: hashes.length,
+      deliveredCount: deliveredCount !== undefined ? Math.min(deliveredCount, hashes.length) : hashes.length,
       metaState: live.metaState,
       updatedAt: Date.now(),
     };

@@ -220,19 +220,31 @@ export function decideSync(
     return { kind: "continue", toolResults: [], trailingUserBlocks: tail.flatMap(userBlocks) };
   }
 
-  let toolEnd = 0;
-  while (toolEnd < tail.length && tail[toolEnd]!.role === "tool") toolEnd++;
-  if (toolEnd > 0) {
-    const { results, aborted } = extractToolResults(tail.slice(0, toolEnd), providerId);
-    let next = toolEnd;
-    if (results.length > 0 && next < tail.length && isToolMediaMessage(tail[next]!)) {
-      const last = results[results.length - 1]!;
-      results[results.length - 1] = {
-        ...last,
-        outcome: foldToolMedia(last.outcome, tail[next]!),
-      };
-      next++;
+  if (tail[0]?.role === "tool") {
+    const results: ExtractedToolResult[] = [];
+    let aborted = false;
+    let next = 0;
+    while (next < tail.length) {
+      const cur = tail[next]!;
+      if (cur.role === "tool") {
+        const extracted = extractToolResults([cur], providerId);
+        results.push(...extracted.results);
+        if (extracted.aborted) aborted = true;
+        next++;
+        continue;
+      }
+      if (results.length > 0 && isToolMediaMessage(cur)) {
+        const last = results[results.length - 1]!;
+        results[results.length - 1] = {
+          ...last,
+          outcome: foldToolMedia(last.outcome, cur),
+        };
+        next++;
+        continue;
+      }
+      break;
     }
+
     const rest = tail.slice(next);
     if (rest.length === 0) {
       return {
@@ -300,6 +312,64 @@ export function decideFork(
     sourceAgySessionId: parentRecord.agySessionId,
     inheritedMetaState: parentRecord.metaState,
     deltaBlocks,
+  };
+}
+
+export function hasMediaBlocks(blocks: readonly AcpContentBlock[] | undefined): boolean {
+  if (!blocks || blocks.length === 0) return false;
+  return blocks.some((b) => b.type === "image" || b.type === "audio");
+}
+
+export interface ToolBoundaryDeliveryPlan {
+  /** Piggyback payload riding directly on the last active MCP `tools/call` response. */
+  piggyback?: PiggybackPayload;
+  /**
+   * Blocks that MUST be delivered via ACP `session/prompt` once the active tool turn settles
+   * (used for media-bearing user follow-ups because `agy` offloads MCP tool-response images
+   * to files instead of feeding them inline into model vision tokens).
+   */
+  deferredPromptBlocks: AcpContentBlock[];
+}
+
+/**
+ * Plans how mid-turn metadata diffs and trailing user messages are delivered across a
+ * parked MCP tool boundary:
+ * - Text-only user follow-ups piggyback directly on the MCP `tools/call` response for
+ *   immediate next-step reaction with zero extra `session/prompt`.
+ * - Media-bearing follow-ups (image/audio) emit a lightweight handoff notice on the MCP
+ *   response so `agy` stops calling further tools, then deliver the complete text + inline
+ *   media via ACP `session/prompt` as soon as the turn settles.
+ */
+export function planToolBoundaryDelivery(opts: {
+  metaBlock?: string;
+  metaLabel?: string;
+  trailingUserBlocks?: readonly AcpContentBlock[];
+}): ToolBoundaryDeliveryPlan {
+  const trailing = opts.trailingUserBlocks ?? [];
+  if (hasMediaBlocks(trailing)) {
+    const textBlocks: string[] = [];
+    const labels: string[] = [];
+    if (opts.metaBlock) {
+      textBlocks.push(opts.metaBlock);
+      labels.push(opts.metaLabel ?? "meta-update");
+    }
+    textBlocks.push(
+      [
+        "<opencode-user-steer>",
+        "[A new user message with attached image/audio is queued for immediate delivery via the next prompt turn so you can view the media inline. Do NOT call any further tools right now — end this step immediately with minimal or empty output so the user's message and attachments are delivered right away.]",
+        "</opencode-user-steer>",
+      ].join("\n"),
+    );
+    labels.push("media-handoff");
+    return {
+      piggyback: { textBlocks, labels },
+      deferredPromptBlocks: [...trailing],
+    };
+  }
+
+  return {
+    piggyback: buildPiggybackPayload(opts),
+    deferredPromptBlocks: [],
   };
 }
 

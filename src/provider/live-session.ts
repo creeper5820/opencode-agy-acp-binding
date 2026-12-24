@@ -163,6 +163,7 @@ export class LiveSession implements PoolEntry {
   private readonly toolCalls = new Map<string, Record<string, unknown>>();
   private readonly callOrder: string[] = [];
   private readonly deferredBlocks: AcpContentBlock[] = [];
+  private deferredFromIndex?: number;
 
   private constructor(
     proc: AgyAcpProcess,
@@ -467,6 +468,7 @@ export class LiveSession implements PoolEntry {
     this.toolCalls.clear();
     this.callOrder.length = 0;
     this.deferredBlocks.length = 0;
+    this.deferredFromIndex = undefined;
     this.pending.rejectAll(CANCELLED_TEXT);
     this.pending.takeLateResults();
     const prev = this.agySessionId;
@@ -477,12 +479,25 @@ export class LiveSession implements PoolEntry {
     }
   }
 
-  deferBlocks(blocks: AcpContentBlock[]): void {
-    if (blocks.length > 0) this.deferredBlocks.push(...blocks);
+  deferBlocks(blocks: AcpContentBlock[], fromIndex?: number): void {
+    if (blocks.length === 0) return;
+    if (this.deferredBlocks.length === 0 && fromIndex !== undefined) {
+      this.deferredFromIndex = fromIndex;
+    } else if (fromIndex !== undefined && this.deferredFromIndex !== undefined) {
+      this.deferredFromIndex = Math.min(this.deferredFromIndex, fromIndex);
+    }
+    this.deferredBlocks.push(...blocks);
   }
 
   takeDeferredBlocks(): AcpContentBlock[] {
+    this.deferredFromIndex = undefined;
     return this.deferredBlocks.splice(0);
+  }
+
+  takeDeferred(): { blocks: AcpContentBlock[]; fromIndex?: number } {
+    const fromIndex = this.deferredFromIndex;
+    this.deferredFromIndex = undefined;
+    return { blocks: this.deferredBlocks.splice(0), fromIndex };
   }
 
   setActivity(activity: string): void {

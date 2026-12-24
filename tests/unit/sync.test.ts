@@ -1,11 +1,17 @@
 import type { LanguageModelV3Prompt } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 import { MemorySessionStore } from "../../src/core/sync/anchor-store.js";
-import { hashPromptMessages } from "../../src/core/sync/hashing.js";
+import {
+  hashPromptMessages,
+  isToolMediaMessage,
+  TOOL_MEDIA_PREFIX,
+  trailingUserStartIndex,
+} from "../../src/core/sync/hashing.js";
 import {
   buildPiggybackPayload,
   decideFork,
   decideSync,
+  planToolBoundaryDelivery,
   type SessionRecord,
 } from "../../src/core/sync/sync-planner.js";
 import { stableFingerprint } from "../../src/provider/live-session.js";
@@ -84,6 +90,78 @@ describe("sync planner: piggyback, compact, revert, unrevert, fork", () => {
       expect(piggy!.textBlocks[0]).toContain("<opencode-meta-update");
       expect(piggy!.textBlocks[1]).toContain("<opencode-user-steer>");
       expect(piggy!.textBlocks[1]).toContain("check package.json instead");
+    }
+  });
+
+  it("never drops user messages with [Image 1] attachments right after a tool result and routes media steers via prompt turn", () => {
+    const fp = "fp-1";
+    const promptTurn1: LanguageModelV3Prompt = [userMsg("check CI")];
+    const record: SessionRecord = {
+      agySessionId: "agy-1",
+      fingerprint: fp,
+      messageHashes: hashPromptMessages(promptTurn1),
+      interrupted: false,
+      pendingTurn: true,
+      deliveredCount: 1,
+      updatedAt: Date.now(),
+    };
+
+    const realUserWithImages = {
+      role: "user" as const,
+      content: [
+        { type: "text" as const, text: "[Image 1] [Image 2] Keep the TUI panel fixed-size" },
+        { type: "file" as const, mediaType: "image/png", data: "iVBORw0KGgoAAA1" },
+        { type: "file" as const, mediaType: "image/png", data: "iVBORw0KGgoAAA2" },
+      ],
+    };
+    const syntheticToolMedia = {
+      role: "user" as const,
+      content: [
+        { type: "text" as const, text: TOOL_MEDIA_PREFIX },
+        { type: "file" as const, mediaType: "image/png", data: "toolImageBase64" },
+      ],
+    };
+
+    expect(isToolMediaMessage(realUserWithImages)).toBe(false);
+    expect(isToolMediaMessage(syntheticToolMedia)).toBe(true);
+
+    const promptStep2: LanguageModelV3Prompt = [
+      userMsg("check CI"),
+      assistantToolCall("tc_1", "shell"),
+      toolResult("tc_1", "shell", "Command moved to background"),
+      syntheticToolMedia,
+      realUserWithImages,
+      userMsg("User requested that active blocking work be moved to the background."),
+    ];
+
+    // Synthetic tool media is NOT counted as a real trailing user message
+    expect(trailingUserStartIndex(promptStep2)).toBe(4);
+
+    const decision = decideSync(record, promptStep2, fp);
+    expect(decision.kind).toBe("continue");
+    if (decision.kind === "continue") {
+      // Synthetic tool media folded onto tool result
+      expect(decision.toolResults).toHaveLength(1);
+      expect(decision.toolResults[0]!.outcome.images).toEqual([
+        { data: "toolImageBase64", mimeType: "image/png" },
+      ]);
+      // Real user text + both images + follow-up text ALL preserved intact!
+      expect(decision.trailingUserBlocks).toEqual([
+        { type: "text", text: "[Image 1] [Image 2] Keep the TUI panel fixed-size" },
+        { type: "image", data: "iVBORw0KGgoAAA1", mimeType: "image/png" },
+        { type: "image", data: "iVBORw0KGgoAAA2", mimeType: "image/png" },
+        { type: "text", text: "User requested that active blocking work be moved to the background." },
+      ]);
+
+      // Media-bearing steer uses lightweight MCP handoff + defers full text+images to ACP session/prompt
+      const plan = planToolBoundaryDelivery({
+        metaBlock: '<opencode-meta-update seq="1" />',
+        metaLabel: "meta#1",
+        trailingUserBlocks: decision.trailingUserBlocks,
+      });
+      expect(plan.piggyback?.images).toBeUndefined();
+      expect(plan.piggyback?.labels).toEqual(["meta#1", "media-handoff"]);
+      expect(plan.deferredPromptBlocks).toEqual(decision.trailingUserBlocks);
     }
   });
 
