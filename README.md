@@ -20,6 +20,10 @@
 </p>
 
 <p align="center">
+  <strong>简体中文</strong> &nbsp;|&nbsp; <a href="./README.en.md">English</a>
+</p>
+
+<p align="center">
   <a href="#sec-01">第壹章 · 核心机能</a> &nbsp;·&nbsp;
   <a href="#sec-02">第贰章 · 终端监视</a> &nbsp;·&nbsp;
   <a href="#sec-03">第叁章 · 部署接入</a> &nbsp;·&nbsp;
