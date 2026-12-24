@@ -49,8 +49,8 @@
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",
     "test:live": "AGY_LIVE_TEST=1 vitest run tests/live",
-    "prepack": "pnpm check && pnpm test && pnpm build",
-    "prepare": "node -e \"import('node:fs').then(fs=>{if(fs.existsSync('.git')&&fs.existsSync('node_modules/.bin/lefthook'))import('node:child_process').then(cp=>cp.execFileSync('node_modules/.bin/lefthook',['install'],{stdio:'inherit'}))})\""
+    "release:check": "pnpm check && pnpm test && pnpm build",
+    "hooks:install": "lefthook install"
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.43",
