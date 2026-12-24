@@ -9,38 +9,21 @@
     "url": "git+https://github.com/creeper5820/opencode-agy-acp-binding.git"
   },
   "homepage": "https://github.com/creeper5820/opencode-agy-acp-binding#readme",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "./src/index.ts",
   "exports": {
-    ".": {
-      "bun": "./src/index.ts",
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./src/index.ts"
-    },
-    "./rpc": {
-      "bun": "./src/rpc.ts",
-      "types": "./dist/rpc.d.ts",
-      "import": "./dist/rpc.js",
-      "default": "./src/rpc.ts"
-    },
-    "./sdk-placeholder": {
-      "bun": "./src/provider/sdk-placeholder.ts",
-      "types": "./dist/sdk-placeholder.d.ts",
-      "import": "./dist/sdk-placeholder.js",
-      "default": "./src/provider/sdk-placeholder.ts"
-    },
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc.ts",
+    "./sdk-placeholder": "./src/provider/sdk-placeholder.ts",
     "./tui": "./src/tui/index.tsx"
   },
   "files": [
-    "dist",
     "src",
     "agy-plugin",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup",
+    "bundle": "tsup",
     "tidy": "biome check --write .",
     "lint": "biome check .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tui.json --noEmit",
@@ -49,7 +32,7 @@
     "test": "vitest run tests/unit",
     "test:watch": "vitest tests/unit",
     "test:live": "AGY_LIVE_TEST=1 vitest run tests/live",
-    "release:check": "pnpm check && pnpm test && pnpm build",
+    "release:check": "pnpm check && pnpm test && pnpm bundle",
     "hooks:install": "lefthook install"
   },
   "dependencies": {

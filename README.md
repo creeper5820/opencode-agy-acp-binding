@@ -111,7 +111,7 @@ pnpm tidy        # Biome 一键格式化与自动修复
 pnpm check       # Biome 静态检查 + 严格 TypeScript 类型检查（Server & TUI）+ 依赖边界检查
 pnpm test        # 运行单元测试
 pnpm test:live   # 使用本机 agy CLI + gemini-helium 运行真实端到端联调测试
-pnpm build       # 构建 ESM 产物与类型声明
+pnpm bundle      # 构建 ESM 产物与类型声明
 ```
 
 ## License
