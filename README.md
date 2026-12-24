@@ -46,16 +46,39 @@
 
 ## 安装与接入 OpenCode
 
-克隆并构建：
+### 方式一：通过 OpenCode CLI 直接安装（推荐）
+
+固定当前版本（需手动 `opencode plugin update` 更新）：
+
+```bash
+opencode plugin add github:creeper5820/opencode-agy-acp-binding
+```
+
+或跟随 `main` 分支自动更新：
+
+```bash
+opencode plugin add github:creeper5820/opencode-agy-acp-binding#main
+```
+
+### 方式二：在配置文件中声明
+
+在 `~/.config/opencode/opencode.jsonc`（或项目级 `opencode.jsonc`）的 `plugins` 中加入：
+
+```jsonc
+{
+  "plugins": ["github:creeper5820/opencode-agy-acp-binding#main"]
+}
+```
+
+### 方式三：本地源码目录（开发调试）
 
 ```bash
 git clone https://github.com/creeper5820/opencode-agy-acp-binding.git
 cd opencode-agy-acp-binding
 pnpm install
-pnpm build
 ```
 
-在 `~/.config/opencode/opencode.jsonc` 中加入插件路径：
+在 `opencode.jsonc` 中指向本地目录即可：
 
 ```jsonc
 {
@@ -63,7 +86,9 @@ pnpm build
 }
 ```
 
-重启 OpenCode 后即可在 `/models` 选择 `antigravity/*` 模型与思考等级；在会话中输入 `/agy` 可打开或关闭完整监视面板。
+### 开始使用
+
+安装完成后即可在 `/models`（或 `opencode models`）中选择 `antigravity/*` 模型与思考等级；在会话中输入 `/agy` 可打开或关闭完整监视面板。
 
 ## 架构分层
 

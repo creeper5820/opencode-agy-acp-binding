@@ -13,23 +13,28 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
+      "bun": "./src/index.ts",
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./src/index.ts"
     },
     "./rpc": {
+      "bun": "./src/rpc.ts",
       "types": "./dist/rpc.d.ts",
-      "import": "./dist/rpc.js"
+      "import": "./dist/rpc.js",
+      "default": "./src/rpc.ts"
     },
     "./sdk-placeholder": {
+      "bun": "./src/provider/sdk-placeholder.ts",
       "types": "./dist/sdk-placeholder.d.ts",
-      "import": "./dist/sdk-placeholder.js"
+      "import": "./dist/sdk-placeholder.js",
+      "default": "./src/provider/sdk-placeholder.ts"
     },
     "./tui": "./src/tui/index.tsx"
   },
   "files": [
     "dist",
-    "src/tui",
-    "src/shared",
+    "src",
     "agy-plugin",
     "README.md",
     "LICENSE"
@@ -45,7 +50,7 @@
     "test:watch": "vitest tests/unit",
     "test:live": "AGY_LIVE_TEST=1 vitest run tests/live",
     "prepack": "pnpm check && pnpm test && pnpm build",
-    "prepare": "lefthook install"
+    "prepare": "node -e \"import('node:fs').then(fs=>{if(fs.existsSync('.git')&&fs.existsSync('node_modules/.bin/lefthook'))import('node:child_process').then(cp=>cp.execFileSync('node_modules/.bin/lefthook',['install'],{stdio:'inherit'}))})\""
   },
   "dependencies": {
     "@ai-sdk/provider": "^4.0.43",
