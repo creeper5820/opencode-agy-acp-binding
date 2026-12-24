@@ -2,8 +2,8 @@ import os from "node:os";
 import path from "node:path";
 
 export const PLUGIN_ID = "opencode-agy-acp-binding";
-export const PROVIDER_ID = "opencode-agy-acp-binding";
-export const PROVIDER_NAME = "Antigravity CLI (ACP Binding)";
+export const PROVIDER_ID = "antigravity";
+export const PROVIDER_NAME = "Antigravity";
 export const RPC_ID = "opencode-agy-acp-binding";
 export const PANEL_NAME = "opencode-agy-acp-binding.panel";
 

@@ -19,6 +19,7 @@ import { ProtocolTracer } from "../core/tracer/protocol-tracer.js";
 import {
   AGENT_HEADER,
   AGY_MODEL_HEADER,
+  AGY_PLUGIN_NAME,
   AGY_SIDE_AGENT,
   DEFAULT_CONTEXT_LIMIT,
   DEFAULT_OUTPUT_LIMIT,
@@ -201,7 +202,7 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
         statusHub.emitAlert({
           level: "info",
           title: "Antigravity Bridge Ready",
-          message: `agy plugin "${PROVIDER_ID}" ${status}.`,
+          message: `agy plugin "${AGY_PLUGIN_NAME}" ${status}.`,
         });
       },
     });

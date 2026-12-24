@@ -4,6 +4,11 @@
   "description": "Decoupled OpenCode V2 provider & TUI inspector binding for Antigravity CLI (ACP) with full tool registry, cache-preserving agent/meta append, thinking-level variants, and protocol wire visualization",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/creeper5820/opencode-agy-acp-binding.git"
+  },
+  "homepage": "https://github.com/creeper5820/opencode-agy-acp-binding#readme",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
