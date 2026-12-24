@@ -1,58 +1,62 @@
 <div align="center">
 
 <picture>
-  <img src="./assets/banner.svg" alt="opencode-agy-acp-binding // UNIT-02" width="100%" />
+  <img src="./assets/banner.svg" alt="反重力协议绑定 // opencode-agy-acp-binding" width="100%" />
 </picture>
 
 <br />
 <br />
 
-[![CI](https://img.shields.io/github/actions/workflow/status/creeper5820/opencode-agy-acp-binding/ci.yml?branch=main&style=flat-square&label=CI&labelColor=14080b&color=22c55e)](https://github.com/creeper5820/opencode-agy-acp-binding/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/LICENSE-MIT-e61e2a.svg?style=flat-square&labelColor=14080b)](./LICENSE)
-[![OpenCode](https://img.shields.io/badge/OPENCODE-V2%20%E2%89%A5%202.6-ff7a00.svg?style=flat-square&labelColor=14080b)](https://opencode.ai)
-[![Antigravity CLI](https://img.shields.io/badge/AGY%20CLI-%E2%89%A5%201.5.10-e61e2a.svg?style=flat-square&labelColor=14080b)](#环境要求)
-[![Node.js](https://img.shields.io/badge/NODE.JS-%E2%89%A5%2022-22c55e.svg?style=flat-square&labelColor=14080b)](#环境要求)
-[![TypeScript](https://img.shields.io/badge/TYPESCRIPT-5.9-ff7a00.svg?style=flat-square&labelColor=14080b)](./tsconfig.json)
-[![Biome](https://img.shields.io/badge/BIOME-CHECKED-22c55e.svg?style=flat-square&labelColor=14080b)](./biome.json)
+[![构建校验](https://img.shields.io/github/actions/workflow/status/creeper5820/opencode-agy-acp-binding/ci.yml?branch=main&style=flat-square&label=%E6%9E%84%E5%BB%BA%E6%A0%A1%E9%AA%8C&labelColor=0a0507&color=22c55e)](https://github.com/creeper5820/opencode-agy-acp-binding/actions/workflows/ci.yml)
+[![开源协议](https://img.shields.io/badge/%E5%BC%80%E6%BA%90%E5%8D%8F%E8%AE%AE-MIT-d91926.svg?style=flat-square&labelColor=0a0507)](./LICENSE)
+[![宿主环境](https://img.shields.io/badge/%E5%AE%BF%E4%B8%BB%E7%8E%AF%E5%A2%83-OpenCode%20V2%20%E2%89%A5%202.6-ff8c00.svg?style=flat-square&labelColor=0a0507)](https://opencode.ai)
+[![底层终端](https://img.shields.io/badge/%E5%BA%95%E5%B1%82%E7%BB%88%E7%AB%AF-agy%20%E2%89%A5%201.5.10-d91926.svg?style=flat-square&labelColor=0a0507)](#sec-03)
+[![运行环境](https://img.shields.io/badge/%E8%BF%90%E8%A1%8C%E7%8E%AF%E5%A2%83-Node.js%20%E2%89%A5%2022-22c55e.svg?style=flat-square&labelColor=0a0507)](#sec-03)
+[![类型系统](https://img.shields.io/badge/%E7%B1%BB%E5%9E%8B%E7%B3%BB%E7%BB%9F-TypeScript%205.9-ff8c00.svg?style=flat-square&labelColor=0a0507)](./tsconfig.json)
+[![代码规范](https://img.shields.io/badge/%E4%BB%A3%E7%A0%81%E8%A7%84%E8%8C%83-Biome-22c55e.svg?style=flat-square&labelColor=0a0507)](./biome.json)
 
 <p align="center">
-  <strong>UNIT-02 // 面向 OpenCode V2 的 Antigravity CLI（<code>agy acp</code>）服务端与 TUI 协议绑定插件，开箱注册 <code>antigravity</code> Provider。</strong>
+  <strong>贰号机 // 面向 OpenCode V2 的 Antigravity CLI（<code>agy acp</code>）服务端与终端协议绑定插件，开箱注册 <code>antigravity</code> Provider。</strong>
 </p>
 
 <p align="center">
-  <a href="#01--核心机能">01 核心机能</a> &nbsp;·&nbsp;
-  <a href="#02--tui-终端与-agy-协议监视器">02 TUI 监视器</a> &nbsp;·&nbsp;
-  <a href="#03--部署与接入">03 部署接入</a> &nbsp;·&nbsp;
-  <a href="#04--系统架构与依赖边界">04 系统架构</a> &nbsp;·&nbsp;
-  <a href="#05--开发与校验">05 开发校验</a>
+  <a href="#sec-01">第壹章 · 核心机能</a> &nbsp;·&nbsp;
+  <a href="#sec-02">第贰章 · 终端监视</a> &nbsp;·&nbsp;
+  <a href="#sec-03">第叁章 · 部署接入</a> &nbsp;·&nbsp;
+  <a href="#sec-04">第肆章 · 系统架构</a> &nbsp;·&nbsp;
+  <a href="#sec-05">第伍章 · 开发校验</a>
 </p>
 
 </div>
 
----
-
 > [!NOTE]
 > **零接管认证**：本插件不接管任何认证流程，直接复用你在终端中通过 `agy login` 完成的本机登录态；未登录时会在侧边栏与交互提示中引导完成登录。
 
-## 01 // 核心机能
+<br />
 
-### `[01]` 零硬编码动态模型目录与思考等级映射
+<a id="sec-01"></a>
+
+<picture>
+  <img src="./assets/sec-01.svg" alt="第壹章 · 核心机能" width="100%" />
+</picture>
+
+### `〔壹〕` 零硬编码动态模型目录与思考等级映射
 
 - **全动态发现**：所有模型列表、能力与订阅等级均由本地 `agy` 动态查询，零硬编码。
 - **秒开 + 异步热更新**：启动时优先加载本地磁盘缓存，确保 `opencode models` 与 `/models` 立即可选；后台异步刷新最新列表并自动热更新。
 - **优雅降级**：冷启动无缓存时，面板明确展示「模型列表正在加载...」，首次对话自动等待真实列表就绪；刷新失败时保留已有缓存。
 - **原生思考变体**：自动将同一模型下的不同思考等级归并映射为 OpenCode 原生变体（如 `low` / `medium` / `high` / `xhigh`），支持原地切换而不重建会话。
 
-### `[02]` 保缓存的 Agent 抽象与全量工具注册
+### `〔贰〕` 保缓存的 Agent 抽象与全量工具注册
 
 - **全量预注册 + 运行期热注册**：初始化时注册全部已知 OpenCode 工具，运行期出现新工具自动热注册；依据当前 Agent 模式（`plan` / `build` 或自定义 Agent）在运行时精确门控可用工具。
 - **增量 Meta 注入**：静态基础提示词仅在新建会话时注入一次；后续的 Agent 切换、工具权限变化及子目录 `AGENTS.md` 均以 `<opencode-meta-update>` 增量追加，**切换 Agent 不重建 `agy` 会话，持续保留 Prompt Cache**。
 
-### `[03]` 工具调用粒度的即时插话与上下文搭车
+### `〔叁〕` 工具调用粒度的即时插话与上下文搭车
 
 - 在多步工具调用期间，用户中途追加的新消息、`<background-result>` 以及新加载的 `AGENTS.md` 或 Agent 切换，会直接搭车附带在当前工具调用的返回结果中，让模型在下一步立即响应与转向。
 
-### `[04]` 完整会话生命周期策略矩阵
+### `〔肆〕` 完整会话生命周期策略矩阵
 
 | 操作                 | 触发场景           | 会话与缓存策略                                                                                   |
 | :------------------- | :----------------- | :----------------------------------------------------------------------------------------------- |
@@ -62,14 +66,18 @@
 | **Fork（末端）**     | 从最新消息处分叉   | 使用原生 `session/fork` 继承历史、缓存与 Meta 状态。                                             |
 | **Fork（历史中段）** | 从历史中间节点分叉 | 自动重建干净会话，彻底避免带入分叉点之后的未来记忆。                                             |
 
-### `[05]` 权威上下文水位与 `agy` 静默压缩检测
+### `〔伍〕` 权威上下文水位与 `agy` 静默压缩检测
 
 - **精准用量校准**：以 `agy` 实时上报的真实上下文占用量与窗口上限为准校准每步用量，避免上下文显示归零、跳变或重复统计缓存。
 - **静默压缩感知**：实时检测 `agy` 内部发生的静默自动压缩，立即通过 TUI Toast、右侧边栏与协议监视器展示压缩前后变化，并在下一步自动重申当前 Agent 模式与关键规则。
 
----
+<br />
 
-## 02 // TUI 终端与 `/agy` 协议监视器
+<a id="sec-02"></a>
+
+<picture>
+  <img src="./assets/sec-02.svg" alt="第贰章 · 终端与协议监视" width="100%" />
+</picture>
 
 - **右侧常驻边栏（`Antigravity`）**：实时展示账号信息、订阅等级、模型目录状态、各模型组 `5h / 7d` 额度进度条与重置倒计时、当前会话上下文水位与缓存命中率，以及最近协议收发简流。
 - **专属详情面板（`/agy`）**：
@@ -91,9 +99,13 @@
 | 协议监视 |          `p`           | 暂停 / 恢复实时自动跟随最新帧                    |
 | 协议监视 |          `x`           | 清空当前范围的协议追踪记录                       |
 
----
+<br />
 
-## 03 // 部署与接入
+<a id="sec-03"></a>
+
+<picture>
+  <img src="./assets/sec-03.svg" alt="第叁章 · 部署与接入" width="100%" />
+</picture>
 
 ### 环境要求
 
@@ -156,14 +168,18 @@ pnpm install
 
 安装完成后，在 `/models`（或终端 `opencode models`）中选择 `antigravity/*` 模型及对应思考等级即可开始对话；在会话中输入 `/agy` 可随时打开或关闭完整监视面板。
 
----
+<br />
 
-## 04 // 系统架构与依赖边界
+<a id="sec-04"></a>
+
+<picture>
+  <img src="./assets/sec-04.svg" alt="第肆章 · 系统架构与依赖边界" width="100%" />
+</picture>
 
 项目采用**严格单向依赖**与**按特性隔离**的分层架构，由 `pnpm check:boundaries` 自动校验零越界与零循环依赖。
 
 ```mermaid
-%%{init: {'theme': 'base', 'flowchart': {'curve': 'stepAfter'}, 'themeVariables': {'primaryColor': '#1a090d', 'primaryTextColor': '#f8f4f0', 'primaryBorderColor': '#e61e2a', 'lineColor': '#ff7a00', 'secondaryColor': '#241206', 'tertiaryColor': '#091f10', 'edgeLabelBackground': '#14080b'}}}%%
+%%{init: {'theme': 'base', 'flowchart': {'curve': 'stepAfter'}, 'themeVariables': {'primaryColor': '#1a090d', 'primaryTextColor': '#f8f4f0', 'primaryBorderColor': '#d91926', 'lineColor': '#ff8c00', 'secondaryColor': '#241206', 'tertiaryColor': '#091f10', 'edgeLabelBackground': '#0a0507'}}}%%
 flowchart LR
   OC["OpenCode V2 Host"]
   TUI["src/tui<br/>OpenTUI 边栏 & /agy 面板"]
@@ -200,9 +216,13 @@ flowchart LR
 | `src/tui`      |          `./tui`          | OpenTUI Solid 右侧常驻边栏与 `/agy` 面板（仅依赖 `shared` 契约）           |
 | `agy-plugin`   |             —             | 注入 `agy` 侧的配套代理配置与 MCP Bridge 转发脚本                          |
 
----
+<br />
 
-## 05 // 开发与校验
+<a id="sec-05"></a>
+
+<picture>
+  <img src="./assets/sec-05.svg" alt="第伍章 · 开发与校验" width="100%" />
+</picture>
 
 ### 常用命令
 
@@ -222,6 +242,6 @@ flowchart LR
 
 ---
 
-## License
+## 开源许可
 
 本项目基于 [MIT License](./LICENSE) 开源。
