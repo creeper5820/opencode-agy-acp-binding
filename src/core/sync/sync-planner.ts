@@ -13,6 +13,8 @@ import {
   userBlocks,
 } from "./hashing.js";
 
+export type { ExtractedToolResult };
+
 export interface SessionRecord {
   agySessionId: string;
   fingerprint: string;
