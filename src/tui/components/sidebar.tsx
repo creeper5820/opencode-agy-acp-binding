@@ -9,8 +9,8 @@ import {
   formatTokens,
   formatTransition,
 } from "../format.js";
-import type { BindingTuiStore } from "../store.js";
-import { QuotaView } from "./quota-view.js";
+import type { BindingTuiStore } from "../store.tsx";
+import { QuotaView } from "./quota-view.tsx";
 
 export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: string }) {
   const ctx = usePlugin();

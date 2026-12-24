@@ -33,27 +33,31 @@ export interface BindingTuiStore {
   refreshing: () => boolean;
   syncStatus: (sessionID?: string) => Promise<void>;
   syncTrace: (sessionID?: string) => Promise<void>;
-  fetchDetail: (seq: number) => Promise<TraceFrameDetail | undefined>;
+  fetchDetail: (seq: number, sessionID?: string) => Promise<TraceFrameDetail | undefined>;
   clearTrace: (sessionID?: string) => Promise<void>;
-  refresh: (scope?: "all" | "models" | "usage") => Promise<void>;
+  refresh: (scope?: "all" | "models" | "usage", sessionID?: string) => Promise<void>;
   dispose: () => void;
 }
 
 export function createBindingTuiStore(context: Context): BindingTuiStore {
   const rpc = (context.client as any).rpc(BindingRpc) as {
-    getStatus: (input: { sessionID?: string }) => Promise<any>;
-    getTrace: (input: {
-      sessionID?: string;
-      afterSeq?: number;
-      limit?: number;
-      channel?: string;
-    }) => Promise<any>;
-    getTraceDetail: (input: { seq: number }) => Promise<any>;
-    clearTrace: (input: { sessionID?: string }) => Promise<any>;
-    refresh: (input: { scope?: "all" | "models" | "usage" }) => Promise<any>;
+    getStatus: (input: { sessionID?: string }, opts?: { location?: unknown }) => Promise<any>;
+    getTrace: (
+      input: { sessionID?: string; afterSeq?: number; limit?: number; channel?: string },
+      opts?: { location?: unknown },
+    ) => Promise<any>;
+    getTraceDetail: (input: { seq: number }, opts?: { location?: unknown }) => Promise<any>;
+    clearTrace: (input: { sessionID?: string }, opts?: { location?: unknown }) => Promise<any>;
+    refresh: (input: { scope?: "all" | "models" | "usage" }, opts?: { location?: unknown }) => Promise<any>;
     events: {
       on: (name: string, cb: (event: { data: any }) => void) => () => void;
     };
+  };
+
+  const resolveOpts = (sessionID?: string) => {
+    const sessLoc = sessionID ? context.data.session.get(sessionID)?.location : undefined;
+    const location = sessLoc ?? context.location ?? context.data.location.default();
+    return location ? { location } : undefined;
   };
 
   const [state, setState] = createStore<BindingTuiState>({
@@ -95,7 +99,7 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
 
   const syncStatus = async (sessionID?: string) => {
     try {
-      const res = await rpc.getStatus(sessionID ? { sessionID } : {});
+      const res = await rpc.getStatus(sessionID ? { sessionID } : {}, resolveOpts(sessionID));
       const data = res && typeof res === "object" && "data" in res ? res.data : res;
       applyStatus(data);
     } catch (error) {
@@ -105,10 +109,13 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
 
   const syncTrace = async (sessionID?: string) => {
     try {
-      const res = await rpc.getTrace({
-        ...(sessionID ? { sessionID } : {}),
-        limit: 200,
-      });
+      const res = await rpc.getTrace(
+        {
+          ...(sessionID ? { sessionID } : {}),
+          limit: 200,
+        },
+        resolveOpts(sessionID),
+      );
       const data = res && typeof res === "object" && "data" in res ? res.data : res;
       if (data && Array.isArray(data.frames)) {
         setState("frames", reconcile(data.frames as TraceFrameSummary[]));
@@ -118,9 +125,9 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
     }
   };
 
-  const fetchDetail = async (seq: number): Promise<TraceFrameDetail | undefined> => {
+  const fetchDetail = async (seq: number, sessionID?: string): Promise<TraceFrameDetail | undefined> => {
     try {
-      const res = await rpc.getTraceDetail({ seq });
+      const res = await rpc.getTraceDetail({ seq }, resolveOpts(sessionID));
       const data = res && typeof res === "object" && "data" in res ? res.data : res;
       if (data?.found && data.frame) {
         return data.frame as TraceFrameDetail;
@@ -133,7 +140,7 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
 
   const clearTrace = async (sessionID?: string) => {
     try {
-      await rpc.clearTrace(sessionID ? { sessionID } : {});
+      await rpc.clearTrace(sessionID ? { sessionID } : {}, resolveOpts(sessionID));
       if (sessionID) {
         setState("frames", (prev) => prev.filter((f) => f.sessionID !== sessionID));
       } else {
@@ -144,11 +151,11 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
     }
   };
 
-  const refresh = async (scope: "all" | "models" | "usage" = "all") => {
+  const refresh = async (scope: "all" | "models" | "usage" = "all", sessionID?: string) => {
     setRefreshing(true);
     try {
-      await rpc.refresh({ scope });
-      await syncStatus();
+      await rpc.refresh({ scope }, resolveOpts(sessionID));
+      await syncStatus(sessionID);
     } catch (error) {
       context.ui.toast.show({
         title: "Antigravity Refresh Failed",
@@ -195,6 +202,14 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
   void syncStatus();
   void syncTrace();
 
+  const pollTimer = setInterval(() => {
+    if (!state.connected) {
+      void syncStatus();
+      void syncTrace();
+    }
+  }, 3_000);
+  pollTimer.unref?.();
+
   return {
     state,
     refreshing,
@@ -204,6 +219,7 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
     clearTrace,
     refresh,
     dispose: () => {
+      clearInterval(pollTimer);
       for (const stop of unsubs) {
         try {
           stop();

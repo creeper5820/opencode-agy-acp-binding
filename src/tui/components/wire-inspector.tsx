@@ -2,7 +2,7 @@ import { usePlugin } from "@opencode/plugin/tui";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { TraceFrameDetail, TraceFrameSummary } from "../../shared/types.js";
 import { formatBytes, formatDirection, formatTimeShort } from "../format.js";
-import type { BindingTuiStore } from "../store.js";
+import type { BindingTuiStore } from "../store.tsx";
 
 type ChannelFilter = "all" | "acp" | "mcp" | "system";
 const CHANNEL_CYCLE: ChannelFilter[] = ["all", "acp", "mcp", "system"];
@@ -46,7 +46,7 @@ export function WireInspector(props: { store: BindingTuiStore; sessionID: string
       return;
     }
     let cancelled = false;
-    void props.store.fetchDetail(seq).then((res) => {
+    void props.store.fetchDetail(seq, props.sessionID).then((res) => {
       if (!cancelled) setDetail(res);
     });
     return () => {

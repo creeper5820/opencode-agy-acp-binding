@@ -3,9 +3,9 @@ import type { PanelInput } from "@opencode/plugin/tui/context";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { AcpTierInfo, AutoCompactEvent, SessionBindingSnapshot } from "../../shared/types.js";
 import { formatBar, formatCatalogBanner, formatTokens, formatTransition } from "../format.js";
-import type { BindingTuiStore } from "../store.js";
-import { QuotaView } from "./quota-view.js";
-import { WireInspector } from "./wire-inspector.js";
+import type { BindingTuiStore } from "../store.tsx";
+import { QuotaView } from "./quota-view.tsx";
+import { WireInspector } from "./wire-inspector.tsx";
 
 type PanelTab = "overview" | "wire";
 
@@ -31,7 +31,7 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
         id: "agy.panel.refresh",
         bind: "r",
         run: () => {
-          void props.store.refresh("all");
+          void props.store.refresh("all", props.panel.sessionID);
         },
       },
       {

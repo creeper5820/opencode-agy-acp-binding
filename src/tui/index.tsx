@@ -1,14 +1,51 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { Show } from "solid-js";
 import { PANEL_NAME, PLUGIN_ID } from "../shared/constants.js";
-import { AntigravityPanel } from "./components/panel.js";
-import { AntigravitySidebar } from "./components/sidebar.js";
-import { createBindingTuiStore } from "./store.js";
+import { AntigravityPanel } from "./components/panel.tsx";
+import { AntigravitySidebar } from "./components/sidebar.tsx";
+import { createBindingTuiStore } from "./store.tsx";
 
 export default Plugin.define({
   id: `${PLUGIN_ID}.tui`,
   setup(context) {
     const store = createBindingTuiStore(context);
+
+    context.keymap.layer(() => ({
+      mode: "global",
+      commands: [
+        {
+          id: "opencode-agy-acp-binding.open-panel",
+          title: "Open Antigravity Panel & Wire Inspector",
+          description:
+            "View Antigravity subscription tier, quota, model status, and real-time ACP/MCP traffic",
+          palette: true,
+          slash: { name: "agy", aliases: ["antigravity"] },
+          run: () => {
+            const current = context.ui.panel.current();
+            if (current?.name === PANEL_NAME) {
+              context.ui.panel.close();
+            } else {
+              const opened = context.ui.panel.open(PANEL_NAME);
+              if (!opened) {
+                context.ui.toast.show({
+                  title: "Antigravity Panel",
+                  message: "请先进入一个会话后再使用 /agy 打开详情面板。",
+                  variant: "info",
+                });
+              }
+            }
+          },
+        },
+        {
+          id: "opencode-agy-acp-binding.refresh",
+          title: "Refresh Antigravity Models & Quota",
+          palette: true,
+          run: async () => {
+            await store.refresh("all");
+          },
+        },
+      ],
+    }));
 
     const stopSidebar = context.ui.slot({
       append: "sidebar.content",
@@ -24,44 +61,7 @@ export default Plugin.define({
       ),
     });
 
-    const stopCommands = context.ui.slot({
-      append: "app",
-      render: () => {
-        context.keymap.layer(() => ({
-          mode: "global",
-          commands: [
-            {
-              id: "opencode-agy-acp-binding.open-panel",
-              title: "Open Antigravity Panel & Wire Inspector",
-              description:
-                "View Antigravity subscription tier, quota, model status, and real-time ACP/MCP traffic",
-              palette: true,
-              slash: { name: "agy", aliases: ["antigravity"] },
-              run: () => {
-                const current = context.ui.panel.current();
-                if (current?.name === PANEL_NAME) {
-                  context.ui.panel.close();
-                } else {
-                  context.ui.panel.open(PANEL_NAME);
-                }
-              },
-            },
-            {
-              id: "opencode-agy-acp-binding.refresh",
-              title: "Refresh Antigravity Models & Quota",
-              palette: true,
-              run: async () => {
-                await store.refresh("all");
-              },
-            },
-          ],
-        }));
-        return null;
-      },
-    });
-
     return () => {
-      stopCommands();
       stopPanel();
       stopSidebar();
       store.dispose();
