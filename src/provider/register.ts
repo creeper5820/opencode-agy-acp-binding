@@ -52,10 +52,10 @@ export const defaultPoolRegistry = new AgyProcessPoolRegistry<LiveSession>();
 
 function placeholderPackageUrl(base = import.meta.url): string {
   const jsUrl = new URL("./sdk-placeholder.js", base);
-  if (existsSync(fileURLToPath(jsUrl))) return jsUrl.href;
+  if (existsSync(fileURLToPath(jsUrl))) return `aisdk:${jsUrl.href}`;
   const providerJs = new URL("./provider/sdk-placeholder.js", base);
-  if (existsSync(fileURLToPath(providerJs))) return providerJs.href;
-  return new URL("./sdk-placeholder.ts", base).href;
+  if (existsSync(fileURLToPath(providerJs))) return `aisdk:${providerJs.href}`;
+  return `aisdk:${new URL("./sdk-placeholder.ts", base).href}`;
 }
 
 function resolveSoftTimeoutMs(options: Record<string, unknown> | undefined, env: NodeJS.ProcessEnv): number {
