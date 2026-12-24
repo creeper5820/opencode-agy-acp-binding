@@ -3,7 +3,6 @@ import { createEffect, createMemo, For, Show } from "solid-js";
 import type { AcpTierInfo, AutoCompactEvent, SessionBindingSnapshot } from "../../shared/types.js";
 import {
   formatBar,
-  formatBytes,
   formatCatalogBanner,
   formatDirection,
   formatTokens,
@@ -24,10 +23,18 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
     formatCatalogBanner(props.store.state.status.catalog, props.store.state.status.account),
   );
   const recentFrames = createMemo(() => {
-    const own = props.store.state.frames.filter((f) => f.sessionID === props.sessionID);
-    const source = own.length > 0 ? own : props.store.state.frames;
-    return source.slice(-6);
+    const interesting = props.store.state.frames.filter(
+      (f) => f.method !== "update:available_commands_update",
+    );
+    const own = interesting.filter((f) => f.sessionID === props.sessionID);
+    const source = own.length > 0 ? own : interesting;
+    return source.slice(-5);
   });
+
+  const compactFrameLine = (frame: (typeof props.store.state.frames)[number]) => {
+    const raw = `${formatDirection(frame.direction)} ${frame.channel.toUpperCase()} ${frame.method} ${frame.summary}`;
+    return raw.length > 33 ? `${raw.slice(0, 32)}…` : raw;
+  };
 
   const toneColor = (tone: "info" | "success" | "warning" | "error") => ctx.theme.text.feedback[tone].base;
 
@@ -127,12 +134,7 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
                     : frame.direction === "tx"
                       ? ctx.theme.text.feedback.info.base
                       : ctx.theme.text.muted;
-              return (
-                <text fg={fg}>
-                  {formatDirection(frame.direction)} {frame.channel.toUpperCase()} {frame.method}{" "}
-                  {frame.summary} ({formatBytes(frame.bytes)})
-                </text>
-              );
+              return <text fg={fg}>{compactFrameLine(frame)}</text>;
             }}
           </For>
         </Show>

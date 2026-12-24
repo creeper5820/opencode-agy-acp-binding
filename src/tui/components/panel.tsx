@@ -55,22 +55,22 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
   return (
     <box flexDirection="column" flexGrow={1} padding={1} gap={1}>
       {/* Header & Tabs */}
-      <box flexDirection="row" justifyContent="space-between">
-        <text fg={ctx.theme.text.base}>
-          <b>Antigravity ACP Binding</b>
-          {status().catalog.tier ? ` · ★ ${status().catalog.tier!.name}` : ""}
-        </text>
+      <box flexDirection="column">
+        <box flexDirection="row" gap={1}>
+          <text fg={ctx.theme.text.base}>
+            <b>Antigravity</b>
+            {status().catalog.tier ? ` · ★ ${status().catalog.tier!.name}` : ""}
+          </text>
+          <text fg={ctx.theme.text.feedback[banner().tone].base}>
+            · {banner().text}
+            {props.store.refreshing() ? " (刷新中...)" : ""}
+          </text>
+        </box>
         <text fg={ctx.theme.text.muted}>
-          [1] 总览 {tab() === "overview" ? "●" : "○"} | [2] 协议监视 {tab() === "wire" ? "●" : "○"} | [r] 刷新
-          | [f] 全屏 | [q] 关闭
+          [1] 总览 {tab() === "overview" ? "●" : "○"} · [2] 协议监视 {tab() === "wire" ? "●" : "○"} · [r] 刷新
+          · [f] 全屏 · [q] 关闭
         </text>
       </box>
-
-      {/* Banner */}
-      <text fg={ctx.theme.text.feedback[banner().tone].base}>
-        {banner().text}
-        {props.store.refreshing() ? " (刷新中...)" : ""}
-      </text>
 
       <Show when={tab() === "overview"}>
         <scrollbox flexGrow={1}>

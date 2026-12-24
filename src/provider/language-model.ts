@@ -1038,6 +1038,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
         finishReason: lastResult ? mapStopReason(lastResult.stopReason) : STOP_FINISH,
         usage: live.contextTracker.reconcileFinalUsage(lastResult?.usage),
       });
+      live.publishStatus();
       return;
     }
 
@@ -1083,6 +1084,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       finishReason: mapStopReason(driven.result.stopReason),
       usage: live.contextTracker.reconcileFinalUsage(driven.result.usage),
     });
+    live.publishStatus();
   }
 
   private async drive(
@@ -1118,6 +1120,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
         finishReason: { unified: "tool-calls", raw: undefined },
         usage: live.contextTracker.takeStepUsage(),
       });
+      live.publishStatus();
       return { kind: "tool-calls" };
     }
 
