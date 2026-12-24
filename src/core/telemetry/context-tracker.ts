@@ -288,7 +288,8 @@ export class ContextTracker {
     return delta;
   }
 
-  private updateCacheStats(usage: LanguageModelV3Usage): void {
+  private updateCacheStats(usage: LanguageModelV3Usage, hasDelta: boolean): void {
+    if (!hasDelta) return;
     const inp = usage.inputTokens.total ?? 0;
     const cacheRead = usage.inputTokens.cacheRead ?? 0;
     const out = usage.outputTokens.total ?? 0;
@@ -309,13 +310,14 @@ export class ContextTracker {
    * never flashes to 0 between parallel or sequential tool calls.
    */
   takeStepUsage(): LanguageModelV3Usage {
+    const hasDelta = this.pendingTurnUsage !== undefined;
     const delta = this.pendingTurnUsage ? this.consumeTurnDelta(this.pendingTurnUsage) : {};
     this.pendingTurnUsage = undefined;
     const calibrated = buildCalibratedAiSdkUsage({
       raw: delta,
       authoritativeContextUsed: this.used > 0 ? this.used : undefined,
     });
-    this.updateCacheStats(calibrated);
+    this.updateCacheStats(calibrated, hasDelta);
     return calibrated;
   }
 
@@ -327,6 +329,7 @@ export class ContextTracker {
    */
   reconcileFinalUsage(promptUsage?: AcpUsage): LanguageModelV3Usage {
     const delta = promptUsage ? this.consumeTurnDelta(promptUsage) : {};
+    const hasDelta = Object.values(delta).some((v) => (v ?? 0) > 0);
     if (this.used === 0 && promptUsage) {
       const approx = (promptUsage.inputTokens ?? 0) + (promptUsage.outputTokens ?? 0);
       if (approx > 0) this.used = approx;
@@ -335,7 +338,7 @@ export class ContextTracker {
       raw: delta,
       authoritativeContextUsed: this.used > 0 ? this.used : undefined,
     });
-    this.updateCacheStats(calibrated);
+    this.updateCacheStats(calibrated, hasDelta);
     return calibrated;
   }
 
