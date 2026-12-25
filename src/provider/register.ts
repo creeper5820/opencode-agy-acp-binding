@@ -6,7 +6,6 @@ import { Model, type Plugin, Provider } from "@opencode/plugin";
 import { probeAgy, queryLoginStatus } from "../acp/binary.js";
 import { discoverAgyMetadata } from "../acp/discovery.js";
 import { createAgyPluginInstaller } from "../acp/plugin-installer.js";
-import { AgyProcessPoolRegistry } from "../acp/process.js";
 import { DiskCatalogCache } from "../core/catalog/cache.js";
 import { CatalogService } from "../core/catalog/service.js";
 import {
@@ -19,13 +18,11 @@ import {
   StorageSessionStore,
   snapshotFromSessionRecord,
 } from "../core/sync/anchor-store.js";
-import { ProtocolTracer } from "../core/tracer/protocol-tracer.js";
 import {
   AGENT_HEADER,
   AGY_MODEL_HEADER,
   AGY_PLUGIN_NAME,
   AGY_SIDE_AGENT,
-  bindingDataDir,
   DEFAULT_CONTEXT_LIMIT,
   DEFAULT_OUTPUT_LIMIT,
   FORK_HEADER,
@@ -43,18 +40,13 @@ import {
 import { sanitizeJsonObject } from "../shared/json.js";
 import { BindingRpc } from "../shared/rpc.js";
 import type { BridgeToolDef, CatalogModelEntry } from "../shared/types.js";
-import {
-  AgyBindingLanguageModel,
-  type AgyLanguageModelDeps,
-  type CapturedContextPayload,
-} from "./language-model.js";
-import type { LiveSession } from "./live-session.js";
+import { AgyBindingLanguageModel, type AgyLanguageModelDeps } from "./language-model.js";
+import { getSharedBindingRuntime } from "./runtime.js";
 import { lockSession } from "./session-lock.js";
-import { StatusHub } from "./status-hub.js";
 
 type ServerContext = Parameters<Plugin.Plugin["setup"]>[0];
 
-export const defaultPoolRegistry = new AgyProcessPoolRegistry<LiveSession>();
+export const defaultPoolRegistry = getSharedBindingRuntime().poolRegistry;
 
 function placeholderPackageUrl(base = import.meta.url): string {
   const jsUrl = new URL("./sdk-placeholder.js", base);
@@ -158,11 +150,9 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   const disposeAc = new AbortController();
   let disposed = false;
 
-  const tracer = new ProtocolTracer({
-    persistDir: path.join(bindingDataDir(env), "traces"),
-  });
-  const statusHub = new StatusHub(tracer);
-  const poolAttachment = defaultPoolRegistry.attach();
+  const runtime = getSharedBindingRuntime(env);
+  const { tracer, statusHub, capturedContexts, latestNonceBySession, knownToolsRegistry } = runtime;
+  const poolAttachment = runtime.poolRegistry.attach();
   const store = ctx.storage ? new StorageSessionStore(ctx.storage) : new MemorySessionStore();
 
   let agyPath = "agy";
@@ -174,9 +164,6 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   // Per-session metadata caches
   const sessionCwds = new Map<string, string>();
   const sessionForks = new Map<string, string | null>();
-  const capturedContexts = new Map<string, CapturedContextPayload>();
-  const latestNonceBySession = new Map<string, string>();
-  const knownToolsRegistry = new Map<string, BridgeToolDef>();
 
   // Keep captured context map bounded
   const pruneCapturedContexts = () => {
@@ -377,6 +364,13 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   );
   disposables.push(() => sdkHookReg.dispose());
 
+  // Flush any cached AI SDK instance held by OpenCode from a prior plugin load
+  if (!disposed) {
+    void ctx.provider.reload().catch((err) => {
+      log("warn", `initial provider reload failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
+
   // Step 7: Hook session context -> capture structured agent, systemEntries, tools, error flags
   const contextHookReg = await ctx.session.hook(
     "context",
@@ -483,10 +477,15 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   const rpcReg = await ctx.rpc.register(BindingRpc, {
     getStatus: async (input) => {
       const req = input as { sessionID?: string };
-      if (req?.sessionID && !statusHub.hasSession(req.sessionID)) {
-        const saved = await store.get(req.sessionID).catch(() => undefined);
-        if (saved) {
-          statusHub.seedSession(snapshotFromSessionRecord(req.sessionID, saved));
+      if (req?.sessionID) {
+        const live = poolAttachment.pool.get(req.sessionID);
+        if (live && !live.dead && live.agySessionId) {
+          statusHub.seedSession(live.buildSnapshot(), true);
+        } else {
+          const saved = await store.get(req.sessionID).catch(() => undefined);
+          if (saved) {
+            statusHub.seedSession(snapshotFromSessionRecord(req.sessionID, saved));
+          }
         }
       }
       return sanitizeJsonObject(statusHub.getSnapshot(req?.sessionID));
@@ -530,7 +529,7 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
   });
   disposables.push(() => rpcReg.dispose());
 
-  statusHub.attachEmitter({
+  const detachEmitter = statusHub.addEmitter({
     emitStatus: (snapshot) => {
       void rpcReg.events.emit("status.updated", sanitizeJsonObject(snapshot)).catch((err) => {
         log("warn", `RPC status.updated emit failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -552,6 +551,7 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
       });
     },
   });
+  disposables.push(detachEmitter);
 
   // Step 12: Subscribe to session lifecycle events (delete / move / shutdown)
   if (typeof ctx.event?.subscribe === "function") {
@@ -592,8 +592,6 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
     if (disposed) return;
     disposed = true;
     disposeAc.abort();
-    statusHub.dispose();
-    tracer.dispose();
     for (const cleanup of disposables.reverse()) {
       await Promise.resolve(cleanup()).catch(() => {});
     }

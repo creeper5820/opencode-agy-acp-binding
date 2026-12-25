@@ -40,7 +40,8 @@ export class StatusHub {
   private readonly sessions = new Map<string, SessionBindingSnapshot>();
   private readonly dirtySessions = new Set<string>();
   private readonly deletedSessions = new Set<string>();
-  private emitter?: StatusHubEmitter;
+  private readonly emitters = new Set<StatusHubEmitter>();
+  private attachedEmitter?: StatusHubEmitter;
   private inflightQuota?: Promise<QuotaSnapshot>;
   private lastQuotaRefreshAt = 0;
   private statusTimer?: ReturnType<typeof setTimeout>;
@@ -49,15 +50,48 @@ export class StatusHub {
   constructor(tracer: ProtocolTracer) {
     this.tracer = tracer;
     this.unsubTracer = tracer.onFrame((event) => {
-      this.emitter?.emitTrace(event);
+      this.forEachEmitter((emitter) => emitter.emitTrace(event));
     });
   }
 
+  private forEachEmitter(fn: (emitter: StatusHubEmitter) => void): void {
+    for (const emitter of [...this.emitters]) {
+      try {
+        fn(emitter);
+      } catch {
+        // isolate emitter failures across locations/reloads
+      }
+    }
+  }
+
+  addEmitter(emitter: StatusHubEmitter): () => void {
+    this.emitters.add(emitter);
+    if (this.dirtySessions.size > 0 || this.deletedSessions.size > 0) {
+      this.scheduleStatusPush();
+    }
+    return () => {
+      this.emitters.delete(emitter);
+    };
+  }
+
   attachEmitter(emitter: StatusHubEmitter | undefined): void {
-    this.emitter = emitter;
+    if (this.attachedEmitter) {
+      this.emitters.delete(this.attachedEmitter);
+      this.attachedEmitter = undefined;
+    }
+    if (emitter) {
+      this.attachedEmitter = emitter;
+      this.emitters.add(emitter);
+      if (this.dirtySessions.size > 0 || this.deletedSessions.size > 0) {
+        this.scheduleStatusPush();
+      }
+    }
   }
 
   setAccount(account: AccountStatus): void {
+    if (account.state === "unknown" && this.account.state === "logged_in") {
+      return;
+    }
     this.account = account;
     this.scheduleStatusPush();
   }
@@ -67,6 +101,9 @@ export class StatusHub {
   }
 
   setCatalog(catalog: CatalogSnapshot): void {
+    if (catalog.phase === "loading" && catalog.models.length === 0 && this.catalog.models.length > 0) {
+      return;
+    }
     this.catalog = catalog;
     this.scheduleStatusPush();
   }
@@ -80,9 +117,16 @@ export class StatusHub {
     return this.sessions.has(sessionID);
   }
 
-  /** Seeds a restored snapshot from disk only if no live snapshot is already present. */
-  seedSession(snapshot: SessionBindingSnapshot): void {
-    if (this.sessions.has(snapshot.sessionID)) return;
+  getSession(sessionID: string): SessionBindingSnapshot | undefined {
+    return this.sessions.get(sessionID);
+  }
+
+  /** Seeds or refreshes a snapshot when no newer live snapshot is already present (or unconditionally when `force` is true). */
+  seedSession(snapshot: SessionBindingSnapshot, force = false): void {
+    if (!force) {
+      const existing = this.sessions.get(snapshot.sessionID);
+      if (existing && existing.updatedAt >= snapshot.updatedAt) return;
+    }
     this.sessions.set(snapshot.sessionID, snapshot);
   }
 
@@ -108,7 +152,7 @@ export class StatusHub {
       ...(sessionID ? { sessionID } : {}),
       at: Date.now(),
     };
-    this.emitter?.emitAlert(full);
+    this.forEachEmitter((emitter) => emitter.emitAlert(full));
   }
 
   getSnapshot(sessionID?: string): BindingStatusSnapshot {
@@ -159,9 +203,10 @@ export class StatusHub {
   }
 
   private scheduleStatusPush(): void {
-    if (!this.emitter || this.statusTimer) return;
+    if (this.emitters.size === 0 || this.statusTimer) return;
     this.statusTimer = setTimeout(() => {
       this.statusTimer = undefined;
+      if (this.emitters.size === 0) return;
       const dirty: Record<string, SessionBindingSnapshot> = {};
       for (const sid of this.dirtySessions) {
         const snap = this.sessions.get(sid);
@@ -176,14 +221,18 @@ export class StatusHub {
         ...(Object.keys(dirty).length > 0 ? { sessions: dirty } : {}),
         ...(deleted.length > 0 ? { deletedSessionIDs: deleted } : {}),
       };
-      this.emitter?.emitStatus(snapshot);
+      this.forEachEmitter((emitter) => emitter.emitStatus(snapshot));
     }, 40);
     this.statusTimer.unref?.();
   }
 
   dispose(): void {
-    if (this.statusTimer) clearTimeout(this.statusTimer);
+    if (this.statusTimer) {
+      clearTimeout(this.statusTimer);
+      this.statusTimer = undefined;
+    }
     this.unsubTracer();
-    this.emitter = undefined;
+    this.emitters.clear();
+    this.attachedEmitter = undefined;
   }
 }

@@ -425,6 +425,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
         existingLive.turn &&
         existingLive.fingerprint === fingerprint
       ) {
+        existingLive.rebindDeps(deps);
         const decision = decideSync(existingLive.record ?? storedRecord, o.prompt, fingerprint, {
           anchors,
           providerId: PROVIDER_ID,
@@ -561,6 +562,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
       }
 
       const live = acquired.value;
+      if (!created) live.rebindDeps(deps);
       live.busy = true;
       try {
         const addedTools = created ? [] : live.syncToolsAndMode(allRegisteredTools, activeToolSet, agent);
@@ -976,6 +978,7 @@ export class AgyBindingLanguageModel implements LanguageModelV3 {
     }
 
     const live = acquired.value;
+    if (!created) live.rebindDeps(deps);
     live.traceSessionID = sideTraceId;
     try {
       if (!created) {

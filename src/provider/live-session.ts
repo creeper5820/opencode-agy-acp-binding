@@ -144,7 +144,7 @@ export class LiveSession implements PoolEntry {
 
   traceSessionID: string;
 
-  private readonly deps: LiveSessionDeps;
+  private deps: LiveSessionDeps;
 
   agySessionId = "";
   currentBaseModelId?: string;
@@ -249,9 +249,9 @@ export class LiveSession implements PoolEntry {
           activeTools: config.activeTools,
           agentMode: config.agentMode,
           pending,
-          log: (m) => deps.log("warn", `bridge: ${m}`),
+          log: (m) => (live ? live.deps : deps).log("warn", `bridge: ${m}`),
           onWire: (ev) => {
-            deps.statusHub.tracer.recordMcp({
+            (live ? live.deps : deps).statusHub.tracer.recordMcp({
               sessionID: live?.traceSessionID ?? config.sessionKey,
               agySessionId: live?.agySessionId,
               direction: ev.direction,
@@ -290,7 +290,7 @@ export class LiveSession implements PoolEntry {
         idleTimeoutMs: deps.idleTimeoutMs,
         controlTimeoutMs: deps.controlTimeoutMs,
         onWire: (ev) => {
-          deps.statusHub.tracer.recordAcp({
+          (live ? live.deps : deps).statusHub.tracer.recordAcp({
             sessionID: live?.traceSessionID ?? config.sessionKey,
             agySessionId: live?.agySessionId,
             direction: ev.direction,
@@ -533,6 +533,13 @@ export class LiveSession implements PoolEntry {
       context: this.contextTracker.getMetrics(),
       updatedAt: Date.now(),
     };
+  }
+
+  rebindDeps(deps: LiveSessionDeps): void {
+    this.deps = deps;
+    if (this.bridge) {
+      deps.statusHub.tracer.addSecret(this.bridge.token);
+    }
   }
 
   publishStatus(): void {
