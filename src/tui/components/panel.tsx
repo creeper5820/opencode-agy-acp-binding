@@ -2,7 +2,7 @@ import { usePlugin } from "@opencode/plugin/tui";
 import type { PanelInput } from "@opencode/plugin/tui/context";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { SessionBindingSnapshot } from "../../shared/types.js";
-import { formatBar, formatCatalogBanner, formatTokens, formatTransition } from "../format.js";
+import { formatBar, formatCatalogBanner, formatTokens, formatTransition, splitBar } from "../format.js";
 import type { BindingTuiStore } from "../store.tsx";
 import { QuotaView } from "./quota-view.tsx";
 import { WireInspector } from "./wire-inspector.tsx";
@@ -195,6 +195,14 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
               >
                 {(s: () => SessionBindingSnapshot) => {
                   const c = () => s().context;
+                  const usedFraction = () => (c().size > 0 ? c().used / c().size : 0);
+                  const ctxBar = () => splitBar(usedFraction(), 18);
+                  const ctxBarColor = () => {
+                    const f = usedFraction();
+                    if (f >= 0.85) return ctx.theme.text.feedback.error.base;
+                    if (f >= 0.6) return ctx.theme.text.feedback.warning.base;
+                    return ctx.theme.text.feedback.info.base;
+                  };
                   const acText = () => {
                     const ac = c().lastAutoCompact;
                     if (!ac) return "自动压缩: 0 次";
@@ -213,10 +221,24 @@ export function AntigravityPanel(props: { panel: PanelInput; store: BindingTuiSt
                       <text fg={ctx.theme.text.muted} wrapMode="none" truncate>
                         agySessionId: {s().agySessionId ?? "-"} · Meta Append #{s().metaSeq}
                       </text>
-                      <text fg={ctx.theme.text.base} wrapMode="none" truncate>
-                        上下文: {formatBar(c().size > 0 ? c().used / c().size : 0, 18)}{" "}
-                        {formatTokens(c().used)} / {formatTokens(c().size)} ({c().percent}%)
-                      </text>
+                      <box flexDirection="row" width="100%" height={1} flexShrink={0} overflow="hidden">
+                        <text fg={ctx.theme.text.muted} flexShrink={0} wrapMode="none">
+                          {"上下文: "}
+                        </text>
+                        <Show when={ctxBar().filled.length > 0}>
+                          <text fg={ctxBarColor()} flexShrink={0} wrapMode="none">
+                            {ctxBar().filled}
+                          </text>
+                        </Show>
+                        <Show when={ctxBar().empty.length > 0}>
+                          <text fg={ctx.theme.text.base} flexShrink={0} wrapMode="none">
+                            {ctxBar().empty}
+                          </text>
+                        </Show>
+                        <text fg={ctx.theme.text.base} flexGrow={1} wrapMode="none" truncate>
+                          {` ${formatTokens(c().used)} / ${formatTokens(c().size)} (${c().percent}%)`}
+                        </text>
+                      </box>
                       <text fg={ctx.theme.text.feedback.success.base} wrapMode="none" truncate>
                         缓存命中: {c().cacheHitRate}% (本轮 {formatTokens(c().lastCacheReadTokens)}/
                         {formatTokens(c().lastInputTokens)} · 累计 {formatTokens(c().totalCacheReadTokens)}/

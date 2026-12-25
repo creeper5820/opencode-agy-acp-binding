@@ -21,10 +21,38 @@ export function formatBytes(bytes: number): string {
   return `${Math.round(bytes)}B`;
 }
 
-export function formatBar(fraction: number, width = 12): string {
+export interface BarSegments {
+  filled: string;
+  empty: string;
+}
+
+export function splitBar(fraction: number, width = 12): BarSegments {
+  const safeWidth = Math.max(0, Math.floor(Number.isFinite(width) ? width : 0));
+  if (safeWidth === 0) return { filled: "", empty: "" };
+
   const clamped = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0));
-  const filled = Math.round(clamped * width);
-  return `${"█".repeat(filled)}${"░".repeat(Math.max(0, width - filled))}`;
+  if (clamped <= 0) {
+    return { filled: "", empty: "─".repeat(safeWidth) };
+  }
+
+  let halfSteps = Math.round(clamped * safeWidth * 2);
+  if (halfSteps === 0) {
+    halfSteps = 1;
+  }
+  const full = Math.floor(halfSteps / 2);
+  const hasHalf = halfSteps % 2 === 1 && full < safeWidth;
+  const filledCells = full + (hasHalf ? 1 : 0);
+  const emptyCells = Math.max(0, safeWidth - filledCells);
+
+  return {
+    filled: `${"━".repeat(full)}${hasHalf ? "╸" : ""}`,
+    empty: "─".repeat(emptyCells),
+  };
+}
+
+export function formatBar(fraction: number, width = 12): string {
+  const { filled, empty } = splitBar(fraction, width);
+  return `${filled}${empty}`;
 }
 
 export function formatResetCountdown(isoTime?: string, nowMs = Date.now()): string {

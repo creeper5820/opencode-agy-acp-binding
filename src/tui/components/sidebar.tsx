@@ -8,6 +8,7 @@ import {
   formatCompactFrame,
   formatTokens,
   formatTransition,
+  splitBar,
 } from "../format.js";
 import type { BindingTuiStore } from "../store.tsx";
 import { QuotaView } from "./quota-view.tsx";
@@ -170,6 +171,13 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
           {(s: () => SessionBindingSnapshot) => {
             const ctxMetrics = () => s().context;
             const usedFraction = () => (ctxMetrics().size > 0 ? ctxMetrics().used / ctxMetrics().size : 0);
+            const ctxBar = () => splitBar(usedFraction(), 8);
+            const ctxBarColor = () => {
+              const f = usedFraction();
+              if (f >= 0.85) return ctx.theme.text.feedback.error.base;
+              if (f >= 0.6) return ctx.theme.text.feedback.warning.base;
+              return ctx.theme.text.feedback.info.base;
+            };
             const fourthLine = () => {
               const m = ctxMetrics();
               const ac = m.lastAutoCompact;
@@ -201,10 +209,24 @@ export function AntigravitySidebar(props: { store: BindingTuiStore; sessionID: s
                   {s().thoughtLevel ? `#${s().thoughtLevel}` : ""} · #{s().metaSeq} ·{" "}
                   {formatCompactActivity(s().activity)}
                 </text>
-                <text fg={ctx.theme.text.base} wrapMode="none" truncate>
-                  Ctx {formatBar(usedFraction(), 8)} {formatTokens(ctxMetrics().used)}/
-                  {formatTokens(ctxMetrics().size)} ({ctxMetrics().percent}%)
-                </text>
+                <box flexDirection="row" width="100%" height={1} flexShrink={0} overflow="hidden">
+                  <text fg={ctx.theme.text.muted} flexShrink={0} wrapMode="none">
+                    {"Ctx "}
+                  </text>
+                  <Show when={ctxBar().filled.length > 0}>
+                    <text fg={ctxBarColor()} flexShrink={0} wrapMode="none">
+                      {ctxBar().filled}
+                    </text>
+                  </Show>
+                  <Show when={ctxBar().empty.length > 0}>
+                    <text fg={ctx.theme.text.base} flexShrink={0} wrapMode="none">
+                      {ctxBar().empty}
+                    </text>
+                  </Show>
+                  <text fg={ctx.theme.text.base} flexGrow={1} wrapMode="none" truncate>
+                    {` ${formatTokens(ctxMetrics().used)}/${formatTokens(ctxMetrics().size)} (${ctxMetrics().percent}%)`}
+                  </text>
+                </box>
                 <text fg={fourthLine().fg} wrapMode="none" truncate>
                   {fourthLine().text}
                 </text>
