@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="./assets/banner.svg" alt="opencode-agy-acp-binding // UNIT-02" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/banner.png" alt="opencode-agy-acp-binding // UNIT-02" width="100%" />
 </picture>
 
 <br />

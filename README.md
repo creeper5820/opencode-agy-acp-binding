@@ -1,7 +1,7 @@
 <div align="center">
 
 <picture>
-  <img src="./assets/banner.svg" alt="反重力协议绑定 // opencode-agy-acp-binding" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/banner.png" alt="反重力协议绑定 // opencode-agy-acp-binding" width="100%" />
 </picture>
 
 <br />
@@ -41,7 +41,7 @@
 <a id="sec-01"></a>
 
 <picture>
-  <img src="./assets/sec-01.svg" alt="第壹章 · 核心机能" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/sec-01.png" alt="第壹章 · 核心机能" width="100%" />
 </picture>
 
 ### `〔壹〕` 零硬编码动态模型目录与思考等级映射
@@ -80,7 +80,7 @@
 <a id="sec-02"></a>
 
 <picture>
-  <img src="./assets/sec-02.svg" alt="第贰章 · 终端与协议监视" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/sec-02.png" alt="第贰章 · 终端与协议监视" width="100%" />
 </picture>
 
 - **右侧常驻边栏（`Antigravity`）**：实时展示账号信息、订阅等级、模型目录状态、各模型组 `5h / 7d` 额度进度条与重置倒计时、当前会话上下文水位与缓存命中率，以及最近协议收发简流。
@@ -108,7 +108,7 @@
 <a id="sec-03"></a>
 
 <picture>
-  <img src="./assets/sec-03.svg" alt="第叁章 · 部署与接入" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/sec-03.png" alt="第叁章 · 部署与接入" width="100%" />
 </picture>
 
 ### 环境要求
@@ -177,7 +177,7 @@ pnpm install
 <a id="sec-04"></a>
 
 <picture>
-  <img src="./assets/sec-04.svg" alt="第肆章 · 系统架构与依赖边界" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/sec-04.png" alt="第肆章 · 系统架构与依赖边界" width="100%" />
 </picture>
 
 项目采用**严格单向依赖**与**按特性隔离**的分层架构，由 `pnpm check:boundaries` 自动校验零越界与零循环依赖。
@@ -225,7 +225,7 @@ flowchart LR
 <a id="sec-05"></a>
 
 <picture>
-  <img src="./assets/sec-05.svg" alt="第伍章 · 开发与校验" width="100%" />
+  <img src="https://assets.creeper5820.com/opencode-agy-acp-binding/sec-05.png" alt="第伍章 · 开发与校验" width="100%" />
 </picture>
 
 ### 常用命令
