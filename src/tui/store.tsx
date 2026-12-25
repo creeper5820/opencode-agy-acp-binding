@@ -1,5 +1,5 @@
 import type { Context } from "@opencode/plugin/tui/context";
-import { createSignal } from "solid-js";
+import { batch, createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { BindingRpc } from "../shared/rpc.js";
 import type {
@@ -87,41 +87,60 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
   });
   const [refreshing, setRefreshing] = createSignal(false);
 
-  const applyStatus = (raw: unknown, requestedSessionID?: string) => {
+  const applyStatus = (raw: unknown, requestedSessionID?: string, fromEvent = false) => {
     if (!raw || typeof raw !== "object") return;
     const snap = raw as BindingStatusSnapshot;
     if (!snap.catalog || !snap.account || !snap.quota) return;
 
-    setState("connected", true);
-    setState("lastError", undefined);
-    setState(
-      "status",
-      reconcile({
-        account: snap.account,
-        catalog: snap.catalog,
-        quota: snap.quota,
-        sessionsCount: snap.sessionsCount,
-        updatedAt: snap.updatedAt,
-      }),
-    );
+    const keepAccount =
+      fromEvent && snap.account.state === "unknown" && state.status.account.state === "logged_in";
+    const keepCatalog =
+      fromEvent &&
+      snap.catalog.phase === "loading" &&
+      snap.catalog.models.length === 0 &&
+      state.status.catalog.models.length > 0;
+    const keepQuota =
+      fromEvent &&
+      (snap.quota.status === "idle" || snap.quota.status === "loading") &&
+      snap.quota.groups.length === 0 &&
+      state.status.quota.groups.length > 0;
 
-    if (snap.session) {
-      setState("sessions", snap.session.sessionID, reconcile(snap.session));
-    } else if (requestedSessionID) {
-      setState("sessions", requestedSessionID, undefined);
-    }
-
-    if (snap.sessions) {
-      for (const [sid, sess] of Object.entries(snap.sessions)) {
-        setState("sessions", sid, reconcile(sess));
+    batch(() => {
+      setState("connected", true);
+      setState("lastError", undefined);
+      if (!keepAccount) {
+        setState("status", "account", reconcile(snap.account));
       }
-    }
-
-    if (snap.deletedSessionIDs) {
-      for (const sid of snap.deletedSessionIDs) {
-        setState("sessions", sid, undefined);
+      if (!keepCatalog) {
+        setState("status", "catalog", reconcile(snap.catalog));
       }
-    }
+      if (!keepQuota) {
+        setState("status", "quota", reconcile(snap.quota));
+      }
+      setState("status", "sessionsCount", snap.sessionsCount);
+      setState("status", "updatedAt", snap.updatedAt);
+
+      if (snap.session) {
+        setState("sessions", snap.session.sessionID, reconcile(snap.session));
+      } else if (requestedSessionID) {
+        const existing = state.sessions[requestedSessionID];
+        if (!existing || snap.updatedAt >= existing.updatedAt) {
+          setState("sessions", requestedSessionID, undefined);
+        }
+      }
+
+      if (snap.sessions) {
+        for (const [sid, sess] of Object.entries(snap.sessions)) {
+          setState("sessions", sid, reconcile(sess));
+        }
+      }
+
+      if (snap.deletedSessionIDs) {
+        for (const sid of snap.deletedSessionIDs) {
+          setState("sessions", sid, undefined);
+        }
+      }
+    });
   };
 
   const upsertFrame = (_mode: "append" | "update", frame: TraceFrameSummary) => {
@@ -232,7 +251,7 @@ export function createBindingTuiStore(context: Context): BindingTuiStore {
   try {
     unsubs.push(
       rpc.events.on("status.updated", (event) => {
-        applyStatus(event.data);
+        applyStatus(event.data, undefined, true);
       }),
     );
     unsubs.push(

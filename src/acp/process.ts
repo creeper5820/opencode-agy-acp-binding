@@ -91,8 +91,8 @@ function parseTier(meta: unknown): AcpTierInfo | undefined {
   if (typeof rec.name !== "string" || !rec.name) return undefined;
   return {
     name: rec.name,
-    id: typeof rec.id === "string" ? rec.id : undefined,
-    upgradeUri: typeof rec.upgradeUri === "string" ? rec.upgradeUri : undefined,
+    ...(typeof rec.id === "string" && rec.id ? { id: rec.id } : {}),
+    ...(typeof rec.upgradeUri === "string" && rec.upgradeUri ? { upgradeUri: rec.upgradeUri } : {}),
   };
 }
 

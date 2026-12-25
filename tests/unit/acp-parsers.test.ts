@@ -23,6 +23,15 @@ describe("ACP CLI output parsers", () => {
     const loggedOut = parseLoginStatusOutput("", "Not signed in", 1, "1.6.4");
     expect(loggedOut.state).toBe("logged_out");
     expect(loggedOut.message).toContain("Not signed in");
+
+    const transient = parseLoginStatusOutput(
+      "",
+      'Error: could not verify saved credentials: Post "https://oauth2.googleapis.com/token": EOF',
+      1,
+      "1.6.4",
+    );
+    expect(transient.state).toBe("unknown");
+    expect(transient.message).toContain("EOF");
   });
 
   it("parses agy usage --json into QuotaSnapshot groups and buckets", () => {

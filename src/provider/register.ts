@@ -40,6 +40,7 @@ import {
   TOOL_TIMEOUT_ENV,
   USAGE_POLL_INTERVAL_MS,
 } from "../shared/constants.js";
+import { sanitizeJsonObject } from "../shared/json.js";
 import { BindingRpc } from "../shared/rpc.js";
 import type { BridgeToolDef, CatalogModelEntry } from "../shared/types.js";
 import {
@@ -488,7 +489,7 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
           statusHub.seedSession(snapshotFromSessionRecord(req.sessionID, saved));
         }
       }
-      return statusHub.getSnapshot(req?.sessionID) as unknown as Record<string, unknown>;
+      return sanitizeJsonObject(statusHub.getSnapshot(req?.sessionID));
     },
     getTrace: async (input) => {
       const req = input as {
@@ -502,14 +503,14 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
       }
       const result = tracer.getFrames(req);
       return {
-        frames: result.frames as unknown as Array<Record<string, unknown>>,
+        frames: result.frames.map((frame) => sanitizeJsonObject(frame)),
         latestSeq: result.latestSeq,
       };
     },
     getTraceDetail: async (input) => {
       const req = input as { seq: number };
       const detail = tracer.getDetail(req.seq);
-      return detail ? { found: true, frame: detail as unknown as Record<string, unknown> } : { found: false };
+      return detail ? { found: true, frame: sanitizeJsonObject(detail) } : { found: false };
     },
     clearTrace: async (input) => {
       const req = input as { sessionID?: string };
@@ -531,20 +532,24 @@ export async function registerAgyBindingPlugin(ctx: ServerContext): Promise<() =
 
   statusHub.attachEmitter({
     emitStatus: (snapshot) => {
-      void rpcReg.events
-        .emit("status.updated", snapshot as unknown as Record<string, unknown>)
-        .catch(() => {});
+      void rpcReg.events.emit("status.updated", sanitizeJsonObject(snapshot)).catch((err) => {
+        log("warn", `RPC status.updated emit failed: ${err instanceof Error ? err.message : String(err)}`);
+      });
     },
     emitTrace: (event) => {
       void rpcReg.events
         .emit("trace.frame", {
           mode: event.mode,
-          frame: event.frame as unknown as Record<string, unknown>,
+          frame: sanitizeJsonObject(event.frame),
         })
-        .catch(() => {});
+        .catch((err) => {
+          log("warn", `RPC trace.frame emit failed: ${err instanceof Error ? err.message : String(err)}`);
+        });
     },
     emitAlert: (alert) => {
-      void rpcReg.events.emit("alert", alert as unknown as Record<string, unknown>).catch(() => {});
+      void rpcReg.events.emit("alert", sanitizeJsonObject(alert)).catch((err) => {
+        log("warn", `RPC alert emit failed: ${err instanceof Error ? err.message : String(err)}`);
+      });
     },
   });
 

@@ -102,7 +102,12 @@ export class StatusHub {
   }
 
   emitAlert(alert: Omit<BindingAlert, "at">): void {
-    const full: BindingAlert = { ...alert, at: Date.now() };
+    const { sessionID, ...rest } = alert;
+    const full: BindingAlert = {
+      ...rest,
+      ...(sessionID ? { sessionID } : {}),
+      at: Date.now(),
+    };
     this.emitter?.emitAlert(full);
   }
 
@@ -137,7 +142,7 @@ export class StatusHub {
         if (next.status === "error" && this.quota.groups.length > 0) {
           this.quota = {
             ...this.quota,
-            error: next.error,
+            ...(next.error !== undefined ? { error: next.error } : {}),
           };
         } else {
           this.quota = next;

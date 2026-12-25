@@ -122,20 +122,23 @@ function parseBindingSnapshot(raw: unknown): SessionBindingSnapshot | undefined 
 
 export function snapshotFromSessionRecord(sessionID: string, record: SessionRecord): SessionBindingSnapshot {
   if (record.binding) {
+    const agent = record.binding.agent ?? record.metaState?.agent;
+    const { agent: _prevAgent, ...rest } = record.binding;
     return {
-      ...record.binding,
+      ...rest,
       sessionID,
       agySessionId: record.agySessionId,
-      agent: record.binding.agent ?? record.metaState?.agent,
+      ...(agent ? { agent } : {}),
       metaSeq: record.metaState?.seq ?? record.binding.metaSeq,
       activity: "idle",
       updatedAt: record.updatedAt,
     };
   }
+  const agent = record.metaState?.agent;
   return {
     sessionID,
     agySessionId: record.agySessionId,
-    agent: record.metaState?.agent,
+    ...(agent ? { agent } : {}),
     reused: true,
     lastTransition: "resumed",
     metaSeq: record.metaState?.seq ?? 0,

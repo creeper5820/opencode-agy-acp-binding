@@ -207,7 +207,7 @@ export class LiveSession implements PoolEntry {
           level: "warning",
           title: "Antigravity Auto-Compact",
           message: msg,
-          sessionID: this.sideCall ? undefined : this.sessionKey,
+          ...(this.sideCall ? {} : { sessionID: this.sessionKey }),
         });
         this.publishStatus();
       },
@@ -345,7 +345,7 @@ export class LiveSession implements PoolEntry {
           level: "error",
           title: "Antigravity Login Required",
           message: classified.message,
-          sessionID: config.sideCall ? undefined : config.sessionKey,
+          ...(config.sideCall ? {} : { sessionID: config.sessionKey }),
         });
       }
       await proc?.dispose().catch(() => {});
@@ -517,11 +517,11 @@ export class LiveSession implements PoolEntry {
   buildSnapshot(activityOverride?: string): SessionBindingSnapshot {
     return {
       sessionID: this.sessionKey,
-      agySessionId: this.agySessionId || undefined,
-      agent: this.currentAgentMode,
-      modelId: this.currentBaseModelId,
-      thoughtLevel: this.currentThoughtLevel,
-      rawAgyModelId: this.currentRawModelId,
+      ...(this.agySessionId ? { agySessionId: this.agySessionId } : {}),
+      ...(this.currentAgentMode ? { agent: this.currentAgentMode } : {}),
+      ...(this.currentBaseModelId ? { modelId: this.currentBaseModelId } : {}),
+      ...(this.currentThoughtLevel ? { thoughtLevel: this.currentThoughtLevel } : {}),
+      ...(this.currentRawModelId ? { rawAgyModelId: this.currentRawModelId } : {}),
       reused:
         this.lastTransition === "reused" ||
         this.lastTransition === "resumed" ||

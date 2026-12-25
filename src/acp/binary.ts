@@ -154,8 +154,8 @@ export function parseLoginStatusOutput(
       state: "logged_in",
       identity: account.toLowerCase(),
       account,
-      methodLabel,
-      agyVersion,
+      ...(methodLabel ? { methodLabel } : {}),
+      ...(agyVersion ? { agyVersion } : {}),
     };
   }
 
@@ -164,14 +164,29 @@ export function parseLoginStatusOutput(
       state: "logged_in",
       identity: "agy-default",
       account: cleanLine,
-      agyVersion,
+      ...(agyVersion ? { agyVersion } : {}),
+    };
+  }
+
+  if (
+    exitCode !== 0 &&
+    /could not verify saved credentials|timeout|deadline exceeded|\bEOF\b|connection refused|connection reset|dial tcp|no such host|proxyconnect|tls|network/i.test(
+      cleanLine,
+    ) &&
+    !/invalid_grant|unauthorized|revoked|not signed in|not logged in/i.test(cleanLine)
+  ) {
+    return {
+      state: "unknown",
+      identity: "default",
+      ...(agyVersion ? { agyVersion } : {}),
+      message: cleanLine,
     };
   }
 
   return {
     state: "logged_out",
     identity: "logged-out",
-    agyVersion,
+    ...(agyVersion ? { agyVersion } : {}),
     message: cleanLine || 'Not signed in. Run "agy login" in a terminal.',
   };
 }
@@ -192,7 +207,7 @@ export async function queryLoginStatus(
     return {
       state: "unknown",
       identity: "default",
-      agyVersion,
+      ...(agyVersion ? { agyVersion } : {}),
       message: error instanceof Error ? error.message : String(error),
     };
   }
@@ -284,27 +299,31 @@ export function parseAgyUsageOutput(stdout: string, now = Date.now()): QuotaSnap
           description?: unknown;
         };
         if (typeof b.remaining_fraction !== "number" || !Number.isFinite(b.remaining_fraction)) continue;
+        const resetTime = typeof b.reset_time === "string" && b.reset_time ? b.reset_time : undefined;
+        const bucketDesc = typeof b.description === "string" ? b.description : undefined;
         buckets.push({
           id: typeof b.id === "string" ? b.id : `${g.name}-${buckets.length}`,
           name: typeof b.name === "string" ? b.name : "Remaining",
           window: typeof b.window === "string" ? b.window : "unknown",
           remainingFraction: Math.max(0, Math.min(1, b.remaining_fraction)),
-          resetTime: typeof b.reset_time === "string" && b.reset_time ? b.reset_time : undefined,
-          description: typeof b.description === "string" ? b.description : undefined,
+          ...(resetTime !== undefined ? { resetTime } : {}),
+          ...(bucketDesc !== undefined ? { description: bucketDesc } : {}),
         });
       }
     }
+    const groupDesc = typeof g.description === "string" ? g.description : undefined;
     groups.push({
       name: g.name,
-      description: typeof g.description === "string" ? g.description : undefined,
+      ...(groupDesc !== undefined ? { description: groupDesc } : {}),
       buckets,
     });
   }
 
+  const desc = typeof cmdData.description === "string" ? cmdData.description : undefined;
   return {
     status: "ready",
     groups,
-    description: typeof cmdData.description === "string" ? cmdData.description : undefined,
+    ...(desc !== undefined ? { description: desc } : {}),
     updatedAt: now,
   };
 }

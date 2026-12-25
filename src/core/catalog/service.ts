@@ -97,7 +97,7 @@ export class CatalogService {
         phase: "refreshing",
         source: "cache",
         models: cached.models,
-        tier: cached.tier,
+        ...(cached.tier ? { tier: cached.tier } : {}),
         updatedAt: cached.updatedAt,
       };
       this.onChanged?.(this.getSnapshot(), true);
@@ -121,10 +121,10 @@ export class CatalogService {
     if (this.inflightRefresh) return this.inflightRefresh;
 
     const prevModels = this.snapshot.models;
+    const { error: _clearedError, ...rest } = this.snapshot;
     this.snapshot = {
-      ...this.snapshot,
+      ...rest,
       phase: prevModels.length > 0 ? "refreshing" : "loading",
-      error: undefined,
     };
     this.onChanged?.(this.getSnapshot(), false);
 
@@ -139,11 +139,12 @@ export class CatalogService {
         });
         const modelsChanged = !sameModels(this.snapshot.models, nextModels);
         const now = Date.now();
+        const nextTier = live.tier ?? this.snapshot.tier;
         this.snapshot = {
           phase: "ready",
           source: "live",
           models: nextModels,
-          tier: live.tier ?? this.snapshot.tier,
+          ...(nextTier ? { tier: nextTier } : {}),
           updatedAt: now,
         };
         if (nextModels.length > 0) {
@@ -221,12 +222,13 @@ export class CatalogService {
     if (!changed) return false;
 
     const now = Date.now();
+    const { tier: _prevTier, ...rest } = this.snapshot;
     this.snapshot = {
-      ...this.snapshot,
+      ...rest,
       phase: nextModels.length > 0 ? "ready" : this.snapshot.phase,
       source: nextModels.length > 0 ? "live" : this.snapshot.source,
       models: nextModels,
-      tier: nextTier,
+      ...(nextTier ? { tier: nextTier } : {}),
       updatedAt: now,
     };
 

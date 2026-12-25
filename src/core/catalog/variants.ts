@@ -138,7 +138,7 @@ export function buildCatalogModels(opts: {
           group.variants.set(suffix, {
             id: suffix,
             rawModelId: raw.modelId,
-            label: raw.name,
+            ...(raw.name !== undefined ? { label: raw.name } : {}),
           });
         }
         matched = true;
@@ -185,7 +185,7 @@ export function buildCatalogModels(opts: {
           group.variants.set(parsed.level, {
             id: parsed.level,
             rawModelId: raw.modelId,
-            label: raw.name,
+            ...(raw.name !== undefined ? { label: raw.name } : {}),
           });
         }
       } else if (!groups.has(raw.modelId)) {
