@@ -26,27 +26,26 @@ export interface BarSegments {
   empty: string;
 }
 
+const BAR_CELL = "■";
+
 export function splitBar(fraction: number, width = 12): BarSegments {
   const safeWidth = Math.max(0, Math.floor(Number.isFinite(width) ? width : 0));
   if (safeWidth === 0) return { filled: "", empty: "" };
 
   const clamped = Math.max(0, Math.min(1, Number.isFinite(fraction) ? fraction : 0));
   if (clamped <= 0) {
-    return { filled: "", empty: "─".repeat(safeWidth) };
+    return { filled: "", empty: BAR_CELL.repeat(safeWidth) };
   }
 
-  let halfSteps = Math.round(clamped * safeWidth * 2);
-  if (halfSteps === 0) {
-    halfSteps = 1;
+  let filledCells = Math.round(clamped * safeWidth);
+  if (filledCells === 0) {
+    filledCells = 1;
   }
-  const full = Math.floor(halfSteps / 2);
-  const hasHalf = halfSteps % 2 === 1 && full < safeWidth;
-  const filledCells = full + (hasHalf ? 1 : 0);
   const emptyCells = Math.max(0, safeWidth - filledCells);
 
   return {
-    filled: `${"━".repeat(full)}${hasHalf ? "╸" : ""}`,
-    empty: "─".repeat(emptyCells),
+    filled: BAR_CELL.repeat(filledCells),
+    empty: BAR_CELL.repeat(emptyCells),
   };
 }
 
